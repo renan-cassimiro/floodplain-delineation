@@ -12,11 +12,11 @@ from typing import Any, Dict, List, Tuple
 import numpy as np
 import rasterio
 
-from .config import ProcessingConfig
-from .exceptions import ProcessingError
-from .logging_utils import WarningCollector, get_logger
-from .rasters import ensure_same_grid, grid_of, row_stripes, valid_mask
-from .wbt import WhiteboxRunner
+from ..config import ProcessingConfig
+from ..common.exceptions import ProcessingError
+from ..common.logging_utils import WarningCollector, get_logger
+from ..common.rasters import ensure_same_grid, grid_of, row_stripes, valid_mask
+from .whitebox import WhiteboxRunner
 
 log = get_logger("preprocessing")
 

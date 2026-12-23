@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from floodplain_delineation.config import load_config, parse_config
-from floodplain_delineation.exceptions import ConfigError
+from floodplain_delineation.config import PROJECT_ROOT, load_config, parse_config
+from floodplain_delineation.common.exceptions import ConfigError
 
 
 def test_valid_config_loads_and_applies_documented_defaults(base_cfg, tmp_path):
@@ -13,7 +13,7 @@ def test_valid_config_loads_and_applies_documented_defaults(base_cfg, tmp_path):
     cfg = parse_config(base_cfg)
     assert cfg.project_name == "potential_floodplain_delineation"
     assert cfg.processing.conditioning_method == "breach"
-    assert cfg.outputs.intermediates == "intermediate" and cfg.outputs.final == "final"
+    assert cfg.outputs.intermediates == "intermediate" and cfg.indices == ("hand",)
     assert cfg.execution.overwrite is False
     assert cfg.inputs.dem.is_absolute()
     assert cfg.to_dict()["processing"]["hand"]["threshold"] == 3.0
@@ -47,7 +47,7 @@ def test_empty_and_missing_file(tmp_path):
     [
         "inputs.dem", "inputs.pilot_area", "inputs.vertical_units", "processing.buffer_distance",
         "processing.conditioning", "processing.flow", "processing.drainage.threshold_type",
-        "processing.drainage.threshold_value", "processing.hand.threshold", "outputs.directory",
+        "processing.drainage.threshold_value", "processing.hand.threshold", "outputs.directory", "indices",
     ],
 )
 def test_missing_required_parameter_is_rejected(base_cfg, path):
@@ -111,13 +111,17 @@ def test_unknown_keys_rejected_at_any_level(base_cfg):
         parse_config(base_cfg)
 
 
-def test_output_subdirs_must_be_relative_and_distinct(base_cfg):
-    base_cfg["outputs"]["intermediates"] = "../escape"
-    with pytest.raises(ConfigError, match="relative"):
-        parse_config(copy.deepcopy(base_cfg))
-    base_cfg["outputs"]["intermediates"] = "same"
-    base_cfg["outputs"]["final"] = "same"
-    with pytest.raises(ConfigError, match="different"):
+@pytest.mark.parametrize("value", ["../escape", "hand", "rem", "REM/x", "."])
+def test_intermediates_folder_must_be_relative_and_not_reserved(base_cfg, value):
+    base_cfg["outputs"]["intermediates"] = value
+    with pytest.raises(ConfigError):
+        parse_config(base_cfg)
+
+
+@pytest.mark.parametrize("key", ["final", "rem", "save_hand"])
+def test_removed_output_parameters_are_rejected(base_cfg, key):
+    base_cfg["outputs"][key] = "x"
+    with pytest.raises(ConfigError, match="Unknown parameter"):
         parse_config(base_cfg)
 
 
@@ -128,23 +132,14 @@ def test_section_must_be_mapping(base_cfg):
 
 
 # ------------------------------- execution options for large runs / resume -------------------------------
-def test_execution_defaults_for_new_options(base_cfg):
+def test_execution_defaults(base_cfg):
+    del base_cfg["execution"]
     ex = parse_config(base_cfg).execution
-    assert (ex.resume, ex.max_procs, ex.heartbeat_seconds, ex.whitebox_version, ex.scratch_directory) == (False, None, 300.0, None, None)
+    assert (ex.overwrite, ex.resume, ex.verbose, ex.whitebox_executable, ex.whitebox_version) == (False, False, True, None, None)
 
 
-def test_execution_new_options_are_validated_and_echoed(base_cfg, tmp_path):
-    base_cfg["execution"].update({"resume": True, "max_procs": 18, "heartbeat_seconds": 60,
-                                  "whitebox_version": "2.4.0", "scratch_directory": str(tmp_path / "scratch")})
-    cfg = parse_config(base_cfg)
-    eff = cfg.to_dict()["execution"]
-    assert eff["resume"] is True and eff["max_procs"] == 18 and eff["whitebox_version"] == "2.4.0"
-    assert eff["scratch_directory"] == str((tmp_path / "scratch").resolve())
-
-
-@pytest.mark.parametrize("key, value", [("max_procs", 0), ("max_procs", 2.5), ("max_procs", "all"), ("heartbeat_seconds", 0),
-                                        ("resume", "yes"), ("whitebox_version", 2.4)])
-def test_execution_new_options_reject_bad_values(base_cfg, key, value):
+@pytest.mark.parametrize("key, value", [("resume", "yes"), ("whitebox_version", 2.4), ("max_procs", 4)])
+def test_execution_rejects_bad_or_removed_options(base_cfg, key, value):
     base_cfg["execution"][key] = value
     with pytest.raises(ConfigError):
         parse_config(base_cfg)
@@ -162,3 +157,44 @@ def test_pilot_area_is_optional_and_path_typed(base_cfg):
     base_cfg["inputs"]["pilot_area"] = None
     cfg = parse_config(base_cfg)
     assert cfg.inputs.pilot_area is None and cfg.to_dict()["inputs"]["pilot_area"] is None
+
+
+# ------------------------------------------------ index selection ----------------------------------------------
+@pytest.mark.parametrize("value", [[], ["twi"], "hand", ["hand", "hand"], None])
+def test_invalid_index_selection(base_cfg, value):
+    base_cfg["indices"] = value
+    with pytest.raises(ConfigError):
+        parse_config(base_cfg)
+
+
+def test_index_sections_are_required_only_when_selected(base_cfg):
+    del base_cfg["processing"]["hand"]
+    base_cfg["indices"] = ["rem"]
+    with pytest.raises(ConfigError, match="processing.rem"):
+        parse_config(base_cfg)
+    base_cfg["processing"]["rem"] = {"sampling_interval_pixels": 4}
+    cfg = parse_config(base_cfg)
+    assert cfg.processing.hand_threshold is None and cfg.processing.rem.idw_power == 2.0
+    assert "hand" not in cfg.to_dict()["processing"]
+
+
+@pytest.mark.parametrize("indices", [["hand"], ["rem"], ["rem", "hand"]])
+def test_effective_configuration_can_be_loaded_again(base_cfg, tmp_path, indices):
+    base_cfg["indices"] = indices
+    base_cfg["processing"]["rem"] = {"sampling_interval_pixels": 4}
+    base_cfg["processing"]["conditioning"] = {"method": "breach_least_cost", "breach_least_cost": {"max_distance_cells": 9}}
+    first = parse_config(base_cfg).to_dict()
+    f = tmp_path / "effective.yaml"
+    f.write_text(yaml.safe_dump(first))
+    assert load_config(f).to_dict() == first
+
+
+def test_relative_paths_are_resolved_against_the_project_root(base_cfg, tmp_path, monkeypatch):
+    base_cfg["inputs"]["dem"] = "data/input/dem.tif"
+    monkeypatch.chdir(tmp_path)
+    assert parse_config(base_cfg).inputs.dem == PROJECT_ROOT / "data" / "input" / "dem.tif"
+
+
+@pytest.mark.parametrize("name", ["example.yaml", "amazon_basin.yaml", "synthetic.yaml"])
+def test_shipped_configurations_are_valid(name):
+    assert load_config(f"config/{name}").indices == ("hand", "rem")

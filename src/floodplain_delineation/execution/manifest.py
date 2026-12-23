@@ -25,14 +25,12 @@ import os
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
-from .logging_utils import get_logger
+from ..common.logging_utils import get_logger
 
 log = get_logger("manifest")
 
 #: Bump when stage outputs change meaning, so older manifests are never reused.
-MANIFEST_SCHEMA = 2
-
-MANIFEST_NAME = "stage_manifest.json"
+MANIFEST_SCHEMA = 3
 
 
 def file_signature(path: Path) -> Dict[str, Any]:
@@ -42,6 +40,7 @@ def file_signature(path: Path) -> Dict[str, Any]:
 
 
 def fingerprint(stage: str, params: Mapping[str, Any], upstream: Iterable[str] = ()) -> str:
+    """Hash of everything that determines a stage output."""
     payload = {"schema": MANIFEST_SCHEMA, "stage": stage, "params": params, "upstream": sorted(upstream)}
     text = json.dumps(payload, sort_keys=True, default=str)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -56,6 +55,7 @@ class StageManifest:
 
     # ------------------------------------------------------------------ #
     def load(self) -> None:
+        """Load the manifest; unknown or unreadable files are ignored."""
         self.entries = {}
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
@@ -67,6 +67,7 @@ class StageManifest:
             log.warning("Ignoring stage manifest %s (unknown schema).", self.path)
 
     def save(self) -> None:
+        """Write the manifest atomically."""
         tmp = self.path.with_name(self.path.name + ".tmp")
         tmp.write_text(
             json.dumps({"schema": MANIFEST_SCHEMA, "stages": self.entries}, indent=2, default=str),
@@ -84,6 +85,7 @@ class StageManifest:
         self, stage: str, fp: str, outputs: Iterable[Path], result: Mapping[str, Any], seconds: float,
         warnings: Iterable[str] = (),
     ) -> None:
+        """Register a completed stage and save."""
         self.entries[stage] = {
             "fingerprint": fp,
             "outputs": {str(p): Path(p).stat().st_size for p in outputs if Path(p).is_file()},
@@ -94,14 +96,17 @@ class StageManifest:
         self.save()
 
     def warnings(self, stage: str) -> List[str]:
+        """Warnings recorded for a stage."""
         entry = self.entries.get(stage)
         return list(entry.get("warnings", [])) if entry else []
 
     def seconds(self, stage: str) -> Optional[float]:
+        """Duration recorded for a stage."""
         entry = self.entries.get(stage)
         return entry.get("seconds") if entry else None
 
     def is_valid(self, stage: str, fp: str, outputs: Iterable[Path]) -> bool:
+        """Same fingerprint and outputs present with the recorded size."""
         entry = self.entries.get(stage)
         if not entry or entry.get("fingerprint") != fp:
             return False
@@ -113,6 +118,7 @@ class StageManifest:
         return True
 
     def result(self, stage: str) -> Optional[Dict[str, Any]]:
+        """Diagnostics recorded for a stage."""
         entry = self.entries.get(stage)
         return dict(entry["result"]) if entry else None
 

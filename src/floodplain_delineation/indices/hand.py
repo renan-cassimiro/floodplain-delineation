@@ -1,7 +1,9 @@
-"""Stages 6-7: HAND threshold -> binary mask, clipping to the pilot area, final raster.
+"""HAND index: Height Above Nearest Drainage and the potential-floodplain mask.
 
-Product: *preliminary potentially inundatable floodplain map* (topographic approximation).
-Classes: 1 = HAND <= threshold, 0 = HAND > threshold, 255 = nodata (never reclassified).
+HAND(x) = Z(x) - Z_drain(x), with Z_drain the elevation of the nearest drainage cell reached by following the
+D8 flow path downslope (WhiteboxTools ``ElevationAboveStream``, on the conditioned DEM). Drainage cells have
+HAND = 0; cells that never reach drainage are nodata. The mask (1 = HAND <= threshold, 0 = above, 255 = nodata)
+is clipped to the pilot area. It is a topographic approximation, not observed or modelled inundation.
 """
 
 from __future__ import annotations
@@ -13,16 +15,119 @@ from typing import Any, Dict, Tuple
 import numpy as np
 import rasterio
 from rasterio.features import geometry_mask
+from rasterio.transform import Affine
 from rasterio.windows import Window, from_bounds, transform as window_transform
 from shapely.geometry.base import BaseGeometry
 
-from .exceptions import ProcessingError
-from .logging_utils import get_logger
-from .rasters import create_raster, row_stripes, shift_rows, valid_mask
-from .spatial import CellGeometry
+from ..common.exceptions import ProcessingError
+from ..hydrology.routing import DRAINAGE_NODATA
+from ..common.logging_utils import WarningCollector, get_logger
+from ..common.rasters import (
+    HISTOGRAM_BINS, GridInfo, create_raster, ensure_same_grid, histogram_quantile, row_stripes, shift_rows,
+    valid_mask,
+)
+from ..preparation.spatial import CellGeometry
+from ..hydrology.whitebox import WhiteboxRunner
 
-log = get_logger("delineation")
+log = get_logger("hand")
 
+PERCENTILES = (("p05", 0.05), ("p25", 0.25), ("median", 0.50), ("p75", 0.75), ("p95", 0.95))
+
+
+def compute_hand(
+    runner: WhiteboxRunner, cond_dem: Path, drainage: Path, out_path: Path, work_dir: Path,
+    grid: GridInfo, warnings: WarningCollector,
+) -> Dict[str, Any]:
+    """Run ``ElevationAboveStream``, validate the raster and return HAND statistics."""
+    runner.run_raster(
+        "ElevationAboveStream", [f"--dem={cond_dem}", f"--streams={drainage}"],
+        work_dir=work_dir, output=out_path,
+    )
+    ensure_same_grid(grid, out_path, "HAND", warnings)
+
+    # ---- pass 1: footprint checks, drainage consistency, count/min/max/mean/variance ----
+    n_valid = n_dem_valid = n_extra = n_unassoc = n_neg = 0
+    bad_drain = drain_cells = drain_nodata = 0
+    lo, hi = np.inf, -np.inf
+    mean, m2 = 0.0, 0.0
+    with rasterio.open(cond_dem) as ref, rasterio.open(drainage) as dsrc, rasterio.open(out_path) as src:
+        for win in row_stripes(src.height, src.width, 32):
+            hand = src.read(1, window=win)
+            valid = valid_mask(hand, src.nodata)
+            dem_valid = valid_mask(ref.read(1, window=win), ref.nodata)
+            drain = dsrc.read(1, window=win)
+            n_dem_valid += int(dem_valid.sum())
+            n_extra += int((valid & ~dem_valid).sum())
+            n_unassoc += int((dem_valid & ~valid).sum())
+            on_drain = drain == 1
+            drain_cells += int(on_drain.sum())
+            drain_nodata += int((on_drain & ~valid).sum())
+            bad_drain += int((np.abs(hand[on_drain & valid].astype(np.float64)) > 1e-6).sum())
+            v = hand[valid].astype(np.float64)
+            if v.size:
+                n_neg += int((v < -1e-6).sum())
+                lo, hi = min(lo, float(v.min())), max(hi, float(v.max()))
+                m_b = float(v.mean())
+                m2_b = float(((v - m_b) ** 2).sum())
+                tot = n_valid + v.size
+                delta = m_b - mean
+                mean += delta * v.size / tot
+                m2 += m2_b + delta * delta * n_valid * v.size / tot
+                n_valid = tot
+    if n_extra:
+        raise ProcessingError("HAND has valid values on cells that are nodata in the conditioned DEM.")
+    if n_valid == 0:
+        raise ProcessingError(
+            "HAND raster has no valid cells (all nodata). Check the drainage threshold and the conditioned DEM."
+        )
+    if bad_drain or drain_nodata:
+        raise ProcessingError(
+            f"Unexpected HAND on drainage cells: {bad_drain} non-zero, "
+            f"{drain_nodata} nodata. HAND must be 0 on drainage cells."
+        )
+    if n_unassoc:
+        warnings.add(
+            f"{n_unassoc} valid DEM cell(s) ({100 * n_unassoc / n_dem_valid:.2f}%) have no associated drainage "
+            "cell (their flow path leaves the extent or ends without reaching drainage); HAND is nodata there "
+            "and they stay nodata in the final map."
+        )
+    if n_neg:
+        warnings.add(f"{n_neg} cell(s) have negative HAND (terrain below its associated drainage cell).")
+
+    # ---- pass 2: histogram for percentiles ----
+    counts = np.zeros(HISTOGRAM_BINS, dtype=np.int64)
+    bin_width = (hi - lo) / HISTOGRAM_BINS if hi > lo else 0.0
+    if hi > lo:
+        with rasterio.open(out_path) as src:
+            for win in row_stripes(src.height, src.width, 16):
+                hand = src.read(1, window=win)
+                v = hand[valid_mask(hand, src.nodata)].astype(np.float64)
+                counts += np.histogram(v, bins=HISTOGRAM_BINS, range=(lo, hi))[0]
+        pct = {name: histogram_quantile(counts, lo, bin_width, q) for name, q in PERCENTILES}
+    else:
+        pct = {name: float(lo) for name, _ in PERCENTILES}
+
+    stats = {
+        "units": "vertical units of the DEM",
+        "valid_cells": n_valid,
+        "cells_without_drainage_association": n_unassoc,
+        "negative_cells": n_neg,
+        "min": float(lo),
+        "max": float(hi),
+        "mean": float(mean),
+        "std": float(np.sqrt(m2 / n_valid)),
+        **pct,
+        "percentile_method": f"histogram with {HISTOGRAM_BINS} bins (bin width {bin_width:.6g})",
+        "association": "nearest downslope drainage cell along the D8 flow path (ElevationAboveStream)",
+    }
+    log.info("HAND: min %.3f, median %.3f, max %.3f (DEM vertical units) over %d cells.",
+             stats["min"], stats["median"], stats["max"], n_valid)
+    return stats
+
+
+# ---------------------------------------------------------------------------
+# Potential-floodplain mask
+# ---------------------------------------------------------------------------
 MASK_NODATA = 255
 TILE = 512   # tile size of the (large) final raster
 PRODUCT_TITLE = "Preliminary potentially inundatable floodplain map (HAND threshold)"
@@ -49,7 +154,7 @@ def apply_hand_threshold(hand: np.ndarray, valid: np.ndarray, threshold: float) 
     return out
 
 
-def pilot_window(pilot: BaseGeometry, transform, shape: Tuple[int, int]) -> Window:
+def pilot_window(pilot: BaseGeometry, transform: Affine, shape: Tuple[int, int]) -> Window:
     """Smallest integer window (on the processing grid) covering the pilot geometry."""
     w = from_bounds(*pilot.bounds, transform=transform)
     eps = 1e-6
@@ -63,8 +168,8 @@ def pilot_window(pilot: BaseGeometry, transform, shape: Tuple[int, int]) -> Wind
 
 
 def clip_to_pilot(
-    mask: np.ndarray, pilot: BaseGeometry, transform, nodata: int = MASK_NODATA
-) -> Tuple[np.ndarray, Any]:
+    mask: np.ndarray, pilot: BaseGeometry, transform: Affine, nodata: int = MASK_NODATA
+) -> Tuple[np.ndarray, Affine]:
     """Crop to the pilot bounding window (grid-aligned) and set cells outside it to nodata.
 
     A cell belongs to the pilot area when its centre lies inside the polygon.

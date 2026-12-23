@@ -8,11 +8,11 @@ __pycache__/
 
 # Generated geospatial products
 /data/input/*
-/data/output/*
-/data/output*
-/output*
+/outputs/
 !/data/input/.gitkeep
-!/data/output/.gitkeep
 
 # WhiteboxTools local binaries/cache
 whitebox_tools/
+
+# Written by WhiteboxTools in the working directory
+settings.json

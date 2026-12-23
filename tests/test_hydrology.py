@@ -6,10 +6,10 @@ import pyproj
 from rasterio.transform import from_origin
 
 from conftest import RES, X0, Y0, write_dem
-from floodplain_delineation.exceptions import ProcessingError
-from floodplain_delineation.hydrology import drainage_diagnostics, resolve_drainage_threshold
-from floodplain_delineation.logging_utils import WarningCollector
-from floodplain_delineation.spatial import cell_geometry
+from floodplain_delineation.common.exceptions import ProcessingError
+from floodplain_delineation.hydrology.routing import drainage_diagnostics, resolve_drainage_threshold
+from floodplain_delineation.common.logging_utils import WarningCollector
+from floodplain_delineation.preparation.spatial import cell_geometry
 
 
 @pytest.fixture

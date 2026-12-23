@@ -29,20 +29,20 @@ exact and use the memory-budget stripes.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 
 import numpy as np
 import rasterio
+from rasterio.crs import CRS
 from rasterio.enums import Resampling
 from rasterio.features import geometry_mask
 from rasterio.warp import reproject, transform_bounds
 from rasterio.windows import Window, from_bounds
 
-from . import resources
-from .exceptions import InputError, ProcessingError
+from ..common.exceptions import InputError, ProcessingError
 from .inputs import DemInfo, SpatialDomain
-from .logging_utils import WarningCollector, get_logger
-from .rasters import create_raster, row_stripes, shift_rows, valid_mask
+from ..common.logging_utils import WarningCollector, get_logger
+from ..common.rasters import create_raster, row_stripes, shift_rows, valid_mask
 
 log = get_logger("reprojection")
 
@@ -58,7 +58,6 @@ _RESAMPLING = {
 }
 
 #: Number of GDAL warp threads (the work is chunked by stripes, one warp call at a time).
-WARP_THREADS = max(1, min(8, resources.cpu_count()))
 
 #: Fixed warp stripe geometry (see the module docstring). Changing either value changes the warped values, so
 #: both are part of the DEM-reprojection fingerprint.
@@ -77,7 +76,9 @@ def warp_settings() -> Dict[str, Any]:
     return {"stripe_rows": WARP_STRIPE_ROWS, "max_stripe_cells": WARP_MAX_STRIPE_CELLS, "mem_limit_mb": WARP_MEM_LIMIT_MB}
 
 
-def _source_window_for(grid_bounds, dem: DemInfo, grid_crs) -> Window:
+def _source_window_for(
+    grid_bounds: Tuple[float, float, float, float], dem: DemInfo, grid_crs: CRS
+) -> Window:
     """Window of the source DEM covering the master-grid extent (edges densified), clipped to the DEM."""
     left, bottom, right, top = transform_bounds(grid_crs, dem.crs, *grid_bounds, densify_pts=21)
     w = from_bounds(left, bottom, right, top, transform=dem.transform)
@@ -165,7 +166,7 @@ def reproject_dem(
                         reproject(
                             source=rasterio.band(src, 1), destination=out, dst_transform=t, dst_crs=grid.crs,
                             src_nodata=src_nodata, dst_nodata=out_nodata, resampling=method,
-                            init_dest_nodata=True, num_threads=WARP_THREADS,
+                            init_dest_nodata=True,
                             warp_mem_limit=WARP_MEM_LIMIT_MB,
                         )
                         valid = valid_mask(out, out_nodata)
@@ -174,8 +175,8 @@ def reproject_dem(
                             reproject(
                                 source=rasterio.band(src, 1), destination=near, dst_transform=t, dst_crs=grid.crs,
                                 src_nodata=src_nodata, dst_nodata=out_nodata, resampling=Resampling.nearest,
-                                init_dest_nodata=True, num_threads=WARP_THREADS,
-                            warp_mem_limit=WARP_MEM_LIMIT_MB,
+                            init_dest_nodata=True,
+                                warp_mem_limit=WARP_MEM_LIMIT_MB,
                             )
                             valid &= valid_mask(near, out_nodata)
                         out = np.where(valid, out, out_dtype.type(out_nodata))

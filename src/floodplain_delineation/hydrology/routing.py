@@ -21,11 +21,11 @@ from typing import Any, Dict, Optional
 import numpy as np
 import rasterio
 
-from .exceptions import ProcessingError
-from .logging_utils import WarningCollector, get_logger
-from .rasters import GridInfo, create_raster, ensure_same_grid, row_stripes, scan_min_max, valid_mask
-from .spatial import CellGeometry
-from .wbt import WhiteboxRunner
+from ..common.exceptions import ProcessingError
+from ..common.logging_utils import WarningCollector, get_logger
+from ..common.rasters import GridInfo, create_raster, ensure_same_grid, row_stripes, scan_min_max, valid_mask
+from ..preparation.spatial import CellGeometry
+from .whitebox import WhiteboxRunner
 
 log = get_logger("hydrology")
 
@@ -45,6 +45,7 @@ def compute_flow_direction(
     runner: WhiteboxRunner, cond_dem: Path, out_path: Path, work_dir: Path,
     grid: GridInfo, warnings: WarningCollector,
 ) -> Dict[str, Any]:
+    """Compute the D8 pointer from the conditioned DEM and validate codes and nodata."""
     runner.run_raster("D8Pointer", [f"--dem={cond_dem}"], work_dir=work_dir, output=out_path)
     ensure_same_grid(grid, out_path, "Flow direction", warnings)
     n_mismatch = n_valid = n_no_dir = 0
@@ -74,6 +75,7 @@ def compute_flow_accumulation(
     runner: WhiteboxRunner, fdir: Path, out_path: Path, work_dir: Path,
     reference: Path, grid: GridInfo, warnings: WarningCollector,
 ) -> Dict[str, Any]:
+    """Compute D8 accumulation in cells and validate range and nodata."""
     runner.run_raster(
         "D8FlowAccumulation", [f"--input={fdir}", "--pntr", "--out_type=cells"],
         work_dir=work_dir, output=out_path,

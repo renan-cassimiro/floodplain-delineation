@@ -1,38 +1,36 @@
 #!/usr/bin/env python
-"""Run the DEM-derived potential floodplain delineation pipeline."""
+"""Single entry point of the pipeline.
+
+IDE: edit ``CONFIG_PATH`` and run this file.
+Terminal: ``python scripts/run_pipeline.py [config.yaml]`` (the path replaces ``CONFIG_PATH``).
+Relative paths are resolved against the project root.
+"""
 
 from __future__ import annotations
 
-import argparse
 import logging
 import sys
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(PROJECT_ROOT / "src"))
+CONFIG_PATH = "config/example.yaml"
 
-from floodplain_delineation.config import load_config
-from floodplain_delineation.exceptions import FloodplainError
-from floodplain_delineation.pipeline import run_pipeline
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from floodplain_delineation.config import load_config  # noqa: E402
+from floodplain_delineation.common.exceptions import FloodplainError  # noqa: E402
+from floodplain_delineation.pipeline import run_pipeline  # noqa: E402
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate a DEM-derived potential floodplain map.")
-    parser.add_argument("--config", required=True, help="Path to the YAML configuration file.")
-    args = parser.parse_args()
-
+def main(config_path: str = CONFIG_PATH) -> int:
+    """Run one configuration. Exit status: 0 success, 1 expected failure (others raise)."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
-        config = load_config(args.config)
-        run_pipeline(config)
+        run_pipeline(load_config(config_path))
     except FloodplainError as exc:
         logging.error("%s: %s", type(exc).__name__, exc)
-        return 2
-    except Exception as exc:  # Keep unexpected errors visible while preserving a useful CLI exit code.
-        logging.exception("Unexpected error: %s", exc)
         return 1
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(*sys.argv[1:2]))

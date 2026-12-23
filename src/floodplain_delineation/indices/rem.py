@@ -17,7 +17,7 @@ Stages (all raster work is done on full-width row stripes; no whole-raster array
 4. :func:`compute_rem`        DEM minus the surface.
 
 Reference DEM: the unconditioned DEM on the master grid (``dem_processing_crs.tif``). Breaching/filling alter
-elevations along the flow paths, so the observed topography is sampled instead (CIDI section 2, item 2).
+elevations along the flow paths, so the observed topography is sampled instead (CIDI section 4.2.8).
 
 Basin without any drainage sample: its cells are NoData in the surface and in the REM, and the basin and cell
 counts are recorded as a warning. No value is invented and the run does not fail.
@@ -33,18 +33,19 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import rasterio
 
-from .exceptions import ProcessingError
-from .hand import HISTOGRAM_BINS, _histogram_quantile
-from .logging_utils import WarningCollector, get_logger
-from .rasters import (
+from ..common.exceptions import ProcessingError
+from ..common.logging_utils import WarningCollector, get_logger
+from ..common.rasters import (
+    HISTOGRAM_BINS,
     GridInfo,
     create_raster,
     ensure_same_grid,
+    histogram_quantile,
     row_stripes,
     shift_rows,
     valid_mask,
 )
-from .wbt import WhiteboxRunner
+from ..hydrology.whitebox import WhiteboxRunner
 
 log = get_logger("rem")
 
@@ -175,8 +176,9 @@ def delineate_basins(
     n_without_id = n_ptr_valid - n_with_id
     no_drain = n_basins - len(drain_cells_per_basin)
     if no_drain:
-        warnings.add(
-            f"{no_drain} basin unit(s) contain no drainage cell; they cannot receive IDW samples and become NoData in the REM."
+        raise ProcessingError(
+            f"{no_drain} basin unit(s) contain no drainage cell; every unit must correspond to a stream link. The "
+            "semantics of the installed Subbasins tool do not match the expected one. Aborting the REM."
         )
     if n_basins == 1:
         log.info("Subbasins produced a single unit covering the drained area; it is used as is.")
@@ -242,10 +244,12 @@ class SampleTable:
         return {int(i): (int(a), int(a + c)) for i, a, c in zip(ids, start, cnt)}
 
     def counts_per_basin(self) -> np.ndarray:
+        """Number of samples of each basin that has any."""
         return np.unique(self.basin, return_counts=True)[1] if len(self) else np.zeros(0, dtype=np.int64)
 
 
 def save_samples(path: Path, table: SampleTable, meta: Dict[str, Any]) -> None:
+    """Write the sample table atomically as a compressed NPZ."""
     tmp = path.with_name(path.name + ".partial")
     with open(tmp, "wb") as fh:
         np.savez_compressed(
@@ -256,6 +260,7 @@ def save_samples(path: Path, table: SampleTable, meta: Dict[str, Any]) -> None:
 
 
 def load_samples(path: Path) -> SampleTable:
+    """Read the sample table written by :func:`save_samples`."""
     try:
         with np.load(path, allow_pickle=False) as d:
             return SampleTable(d["basin"], d["row"], d["col"], d["x"], d["y"], d["z"])
@@ -550,7 +555,7 @@ def compute_rem(
                 a = r.read(1, window=win)
                 v = a[valid_mask(a, r.nodata)].astype(np.float64)
                 counts += np.histogram(v, bins=HISTOGRAM_BINS, range=(lo, hi))[0]
-        pct = {k: _histogram_quantile(counts, lo, bin_width, q)
+        pct = {k: histogram_quantile(counts, lo, bin_width, q)
                for k, q in (("p05", 0.05), ("p25", 0.25), ("median", 0.5), ("p75", 0.75), ("p95", 0.95))}
     if n_nodata_surface:
         log.info("%d valid DEM cell(s) have no surface value (basins without samples) and are NoData in the REM.",

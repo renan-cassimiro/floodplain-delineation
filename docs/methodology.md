@@ -2,10 +2,10 @@
 
 ## Scope
 
-This version implements a reproducible, DEM-derived workflow with two products: a **potential floodplain** mask (HAND) and,
-optionally, a **Relative Elevation Model** (REM). It does not compare results with external floodplain products and does not
-perform scientific validation, classification, machine learning, hydraulic modelling, ecological evaluation or observational
-inundation mapping.
+A DEM-derived workflow with two selectable indices (`indices`): **HAND**, with its potential-floodplain mask, and the
+**Relative Elevation Model (REM)**. Spatial preparation, conditioning, D8 routing and the drainage network are shared and
+run once; neither index depends on the other. No scientific validation, hydraulic modelling, classification or
+observational inundation mapping is performed.
 
 ## Processing logic
 
@@ -20,9 +20,9 @@ inundation mapping.
    optionally followed by `FillDepressionsWangAndLiu --fix_flats` for the depressions the bounded breach could not cross.
 2. **D8 flow direction and accumulation** (WhiteboxTools).
 3. **Drainage network**: cells with accumulation >= the configured threshold (cells or km2 of the processing CRS).
-4. **HAND**: elevation above the nearest downslope drainage cell along the D8 path (conditioned DEM).
+4. **HAND**: elevation above the nearest downslope drainage cell along the D8 path (conditioned DEM; only when `hand` is selected).
 5. **Potential floodplain**: valid cells with HAND <= the configured threshold, clipped to the pilot area.
-6. **REM** (optional, independent of HAND):
+6. **REM** (when selected, independent of HAND):
    1. *Basins*: WhiteboxTools `Subbasins` gives the exclusive, non-nested catchment of each stream link.
    2. *Sampling*: per N x N block and basin, the drainage pixel closest to the block centre; elevation from the
       unconditioned DEM of stage 0.

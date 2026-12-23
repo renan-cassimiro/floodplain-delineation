@@ -8,13 +8,13 @@ from shapely.ops import transform as shp_transform
 
 from conftest import CRS, NODATA, RES, X0, Y0, config_dict, write_dem, write_gpkg
 from floodplain_delineation.config import parse_config
-from floodplain_delineation.exceptions import InputError
-from floodplain_delineation.inputs import (
+from floodplain_delineation.common.exceptions import InputError
+from floodplain_delineation.preparation.inputs import (
     prepare_spatial_domain, read_dem_info, read_pilot_geometry, validate_input_files,
 )
-from floodplain_delineation.logging_utils import WarningCollector
-from floodplain_delineation.reprojection import reproject_dem
-from floodplain_delineation.spatial import cell_geometry, to_pyproj
+from floodplain_delineation.common.logging_utils import WarningCollector
+from floodplain_delineation.preparation.reprojection import reproject_dem
+from floodplain_delineation.preparation.spatial import cell_geometry, to_pyproj
 
 
 def cfg_for(tmp_path, dem, gpkg, **over):

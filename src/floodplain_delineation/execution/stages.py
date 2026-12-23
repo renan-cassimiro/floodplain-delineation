@@ -14,8 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
-from . import resources
-from .logging_utils import WarningCollector, get_logger
+from ..common.logging_utils import WarningCollector, format_duration, get_logger
 from .manifest import StageManifest
 
 log = get_logger("stages")
@@ -23,6 +22,7 @@ log = get_logger("stages")
 
 @dataclass
 class StageSpec:
+    """Definition of a resumable stage."""
     name: str
     label: str
     outputs: Sequence[Path]
@@ -33,6 +33,7 @@ class StageSpec:
 
 @dataclass
 class StageExecutor:
+    """Run stages in dependency order, reusing current results on resume."""
     manifest: StageManifest
     warnings: WarningCollector
     resume: bool
@@ -40,13 +41,14 @@ class StageExecutor:
     done: set = field(default_factory=set)
     reused: List[str] = field(default_factory=list)
     timings: Dict[str, Dict[str, Any]] = field(default_factory=dict)
-    tool_peak: Optional[Callable[[], Optional[int]]] = None   # highest sampled WhiteboxTools memory
 
     def add(self, spec: StageSpec) -> None:
+        """Register a stage."""
         self.specs[spec.name] = spec
 
     # ------------------------------------------------------------------ #
     def ensure(self, name: str) -> None:
+        """Run the stage (and its dependencies) unless it is up to date."""
         if name in self.done:
             return
         spec = self.specs[name]
@@ -70,12 +72,7 @@ class StageExecutor:
         )
         self.timings[name] = {"status": "run", "seconds": round(seconds, 2)}
         self.done.add(name)
-        log.info(
-            "Stage '%s': finished in %s (Python peak memory so far %s; WhiteboxTools peak sampled so far %s).",
-            spec.label, resources.format_duration(seconds),
-            resources.format_bytes(resources.self_peak_rss_bytes()),
-            resources.format_bytes(self.tool_peak() if self.tool_peak else None),
-        )
+        log.info("Stage '%s': finished in %s.", spec.label, format_duration(seconds))
 
     def collect_reused(self, order: Sequence[str]) -> List[str]:
         """After ``ensure``: stages that were not run now but have current results from a previous run.

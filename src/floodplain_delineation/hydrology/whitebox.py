@@ -8,9 +8,6 @@ This runner calls the binary directly so that:
 * every expected output file must exist and be non-empty;
 * every flag passed is verified against the installed tool's own help text
   (WhiteboxTools silently ignores unknown flags);
-* long runs are visible: output is streamed to the log and a heartbeat (elapsed time and
-  memory of the tool process) is logged periodically;
-* the maximum number of processors can be set (``--max_procs``);
 * raster outputs are rewritten by GDAL before another WhiteboxTools tool reads them
   (:meth:`WhiteboxRunner.run_raster`), because the GeoTIFF files written by some
   WhiteboxTools versions are not always readable by WhiteboxTools itself on very large
@@ -23,15 +20,13 @@ import os
 import re
 import shutil
 import subprocess
-import threading
 import time
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence
 
-from . import resources
-from .exceptions import WhiteboxError
-from .logging_utils import get_logger
-from .rasters import normalize_geotiff
+from ..common.exceptions import WhiteboxError
+from ..common.logging_utils import format_duration, get_logger
+from ..common.rasters import normalize_geotiff
 
 log = get_logger("wbt")
 
@@ -50,14 +45,17 @@ def parse_version(text: str) -> Optional[str]:
 
 
 def locate_executable(explicit: Optional[Path] = None) -> Path:
-    """Find the WhiteboxTools binary: config path > $WBT_EXE > `whitebox` package > PATH."""
+    """Find the WhiteboxTools binary.
+
+    A configured path is used exclusively; otherwise: $WBT_EXE, or the `whitebox` package, then PATH.
+    """
     candidates: List[Path] = []
+    env = os.environ.get("WBT_EXE")
     if explicit is not None:
         candidates.append(Path(explicit))
-    env = os.environ.get("WBT_EXE")
-    if env:
+    elif env:
         candidates.append(Path(env))
-    if explicit is None and not env:
+    else:
         try:
             import whitebox
 
@@ -80,42 +78,32 @@ def locate_executable(explicit: Optional[Path] = None) -> Path:
 
 
 class WhiteboxRunner:
-    def __init__(
-        self,
-        executable: Optional[Path] = None,
-        timeout: Optional[float] = None,
-        *,
-        max_procs: Optional[int] = None,
-        heartbeat_seconds: float = 300.0,
-    ) -> None:
+    """Run WhiteboxTools and record every call for the processing summary."""
+
+    def __init__(self, executable: Optional[Path] = None) -> None:
         self.executable = locate_executable(executable)
-        self.timeout = timeout
-        self.max_procs = max_procs
-        self.heartbeat_seconds = float(heartbeat_seconds)
         self._help_cache: Dict[str, str] = {}
-        self.calls: List[Dict[str, object]] = []  # recorded for the processing summary
-        #: Highest memory sampled for any tool process (``/proc``; ``None`` where unavailable or the
-        #: tool finished between two samples). The kernel's ``ru_maxrss`` for children is NOT used:
-        #: it is inflated by the memory of this (large) Python process at fork time.
-        self.peak_rss_bytes: Optional[int] = None
+        self.calls: List[Dict[str, object]] = []
 
     # ------------------------------------------------------------------ #
     def _exec(self, args: Sequence[str]) -> subprocess.CompletedProcess:
+        """Run the binary and capture its output."""
         try:
             return subprocess.run(
-                [str(self.executable), *args],
-                capture_output=True, text=True, timeout=self.timeout, check=False,
+                [str(self.executable), *args], capture_output=True, text=True, errors="replace", check=False,
             )
-        except (OSError, subprocess.TimeoutExpired) as exc:
+        except OSError as exc:
             raise WhiteboxError(f"Could not execute WhiteboxTools ({self.executable}): {exc}") from exc
 
     def version(self) -> str:
+        """First line of ``--version``."""
         proc = self._exec(["--version"])
         if proc.returncode != 0:
             raise WhiteboxError(f"`whitebox_tools --version` failed: {proc.stderr.strip()[:300]}")
         return proc.stdout.strip().splitlines()[0] if proc.stdout.strip() else "unknown"
 
     def tool_help(self, tool: str) -> str:
+        """Help text of a tool; fails when the tool is not available."""
         if tool not in self._help_cache:
             proc = self._exec([f"--toolhelp={tool}"])
             text = proc.stdout
@@ -128,75 +116,11 @@ class WhiteboxRunner:
         return self._help_cache[tool]
 
     def verify_tools(self, tools: Iterable[str]) -> None:
+        """Fail early when a required tool is missing."""
         for t in tools:
             self.tool_help(t)
 
     # ------------------------------------------------------------------ #
-    def _execute_streaming(self, tool: str, cmd: List[str]) -> Dict[str, object]:
-        """Run the tool, stream its output to the log and log a periodic heartbeat."""
-        try:
-            proc = subprocess.Popen(
-                [str(self.executable), *cmd],
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True, errors="replace", bufsize=1,
-            )
-        except OSError as exc:
-            raise WhiteboxError(f"Could not execute WhiteboxTools ({self.executable}): {exc}") from exc
-
-        lines: List[str] = []
-
-        def pump() -> None:
-            assert proc.stdout is not None
-            for line in proc.stdout:
-                lines.append(line)
-                if line.strip():
-                    log.debug("WBT %s | %s", tool, line.rstrip())
-
-        reader = threading.Thread(target=pump, name=f"wbt-{tool}-reader", daemon=True)
-        reader.start()
-
-        started = time.monotonic()
-        next_beat = started + self.heartbeat_seconds
-        poll = max(0.05, min(5.0, self.heartbeat_seconds))
-        peak_sampled = 0
-        try:
-            while True:
-                try:
-                    proc.wait(timeout=poll)
-                    break
-                except subprocess.TimeoutExpired:
-                    pass
-                now = time.monotonic()
-                rss = resources.process_rss_bytes(proc.pid)
-                hwm = resources.process_peak_rss_bytes(proc.pid)
-                peak_sampled = max(peak_sampled, hwm or 0, rss or 0)
-                if self.timeout is not None and now - started > self.timeout:
-                    proc.kill()
-                    proc.wait()
-                    raise WhiteboxError(
-                        f"WhiteboxTools '{tool}' exceeded the timeout of {self.timeout:g} s and was killed."
-                    )
-                if now >= next_beat:
-                    log.info(
-                        "%s still running: %s elapsed, tool memory %s (peak %s).",
-                        tool, resources.format_duration(now - started),
-                        resources.format_bytes(rss), resources.format_bytes(hwm),
-                    )
-                    next_beat = now + self.heartbeat_seconds
-        finally:
-            if proc.poll() is None:  # interrupted (Ctrl-C, exception): never leave an orphan holding the RAM
-                proc.kill()
-                proc.wait()
-            reader.join(timeout=10)
-
-        elapsed = time.monotonic() - started
-        return {
-            "returncode": proc.returncode,
-            "text": "".join(lines),
-            "seconds": elapsed,
-            "peak_rss_bytes_sampled": peak_sampled or None,
-        }
-
     def run(
         self,
         tool: str,
@@ -221,27 +145,21 @@ class WhiteboxRunner:
             if out.exists():
                 out.unlink()
         cmd = [f"--run={tool}", f"--wd={work_dir}", *flags, "-v=false"]
-        if self.max_procs is not None:  # global WhiteboxTools flag; not listed in per-tool help
-            cmd.append(f"--max_procs={int(self.max_procs)}")
         log.debug("WhiteboxTools: %s", " ".join(cmd))
-        result = self._execute_streaming(tool, cmd)
-        text = str(result["text"])
-        peak = result["peak_rss_bytes_sampled"]
-        if peak:
-            self.peak_rss_bytes = max(self.peak_rss_bytes or 0, int(peak))
+        log.info("Running WhiteboxTools %s.", tool)
+        started = time.monotonic()
+        proc = self._exec(cmd)  # subprocess.run kills the child if interrupted
+        seconds = time.monotonic() - started
+        text = (proc.stdout or "") + (proc.stderr or "")
+        for line in text.splitlines():
+            if line.strip():
+                log.debug("WBT %s | %s", tool, line.rstrip())
         self.calls.append(
-            {
-                "tool": tool,
-                "flags": list(flags),
-                "returncode": result["returncode"],
-                "seconds": round(float(result["seconds"]), 2),
-                "peak_rss_gib_sampled": None if peak is None else round(resources.gib(peak), 2),
-                "max_procs": self.max_procs,
-            }
+            {"tool": tool, "flags": list(flags), "returncode": proc.returncode, "seconds": round(seconds, 2)}
         )
-        if result["returncode"] != 0:
+        if proc.returncode != 0:
             raise WhiteboxError(
-                f"WhiteboxTools '{tool}' failed with exit status {result['returncode']}. "
+                f"WhiteboxTools '{tool}' failed with exit status {proc.returncode}. "
                 f"Output: {text.strip()[:600] or '(none)'}"
             )
         for line in text.splitlines():
@@ -252,11 +170,7 @@ class WhiteboxRunner:
                 raise WhiteboxError(
                     f"WhiteboxTools '{tool}' finished without creating the expected output {out}."
                 )
-        log.info(
-            "%s finished in %s (tool memory peak %s).",
-            tool, resources.format_duration(float(result["seconds"])),
-            resources.format_bytes(peak) if peak else "not sampled",
-        )
+        log.info("%s finished in %s.", tool, format_duration(seconds))
         return text
 
     def run_raster(
@@ -292,6 +206,6 @@ class WhiteboxRunner:
             raw.unlink(missing_ok=True)
         log.info(
             "%s output rewritten with GDAL as %s in %s.",
-            tool, output.name, resources.format_duration(time.monotonic() - started),
+            tool, output.name, format_duration(time.monotonic() - started),
         )
         return text

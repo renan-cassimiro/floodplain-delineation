@@ -16,10 +16,11 @@ from rasterio.crs import CRS as RioCRS
 from rasterio.transform import Affine
 from shapely.geometry import Polygon
 
-from .exceptions import InputError
+from ..common.exceptions import InputError
 
 
 def to_pyproj(crs: RioCRS) -> pyproj.CRS:
+    """Convert a rasterio CRS to pyproj."""
     try:
         return pyproj.CRS.from_wkt(crs.to_wkt())
     except Exception as exc:  # pragma: no cover - defensive
@@ -93,29 +94,6 @@ def cell_geometry(pcrs: pyproj.CRS, transform: Affine, bounds: Tuple[float, floa
     return CellGeometry(dx, dy, dx * dy, True, lat_c, variation)
 
 
-def buffer_distance_in_crs_units(
-    distance: float, units: str, pcrs: pyproj.CRS, transform: Affine
-) -> Optional[float]:
-    """Convert a buffer distance to DEM CRS units when that is a direct operation.
-
-    Returns ``None`` when a geographic CRS needs a metric buffer (handled by the caller
-    in a suitable projected CRS).
-    """
-    if units == "cells":
-        return distance * max(abs(transform.a), abs(transform.e))
-    if pcrs.is_projected:
-        return distance / linear_units_factor(pcrs)
-    return None
-
-
-def degrees_note() -> str:  # pragma: no cover - trivial
-    return "geographic"
-
-
-def sqrt2_length(a: float, b: float) -> float:
-    return math.hypot(a, b)
-
-
 # --------------------------------------------------------------------------- #
 # Processing CRS (Stage 0)
 # --------------------------------------------------------------------------- #
@@ -132,6 +110,7 @@ class ProcessingCrs:
     unit_factor: float         # metres per CRS unit
 
     def describe(self) -> Dict[str, Any]:
+        """JSON-friendly description of the processing CRS."""
         return {
             "configured": self.spec,
             "name": self.name,
@@ -178,6 +157,7 @@ def resolve_processing_crs(spec: str) -> ProcessingCrs:
 
 
 def same_crs(a: pyproj.CRS, b: pyproj.CRS) -> bool:
+    """Whether two CRS are equivalent."""
     return bool(a == b or a.equals(b, ignore_axis_order=True))
 
 

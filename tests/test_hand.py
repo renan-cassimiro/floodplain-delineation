@@ -5,9 +5,9 @@ from rasterio.transform import from_origin
 from shapely.geometry import box
 
 from conftest import CRS, RES, X0, Y0, write_dem
-from floodplain_delineation.delineation import MASK_NODATA, apply_hand_threshold, build_final_mask, clip_to_pilot
-from floodplain_delineation.exceptions import ProcessingError
-from floodplain_delineation.spatial import cell_geometry, to_pyproj
+from floodplain_delineation.indices.hand import MASK_NODATA, apply_hand_threshold, build_final_mask, clip_to_pilot
+from floodplain_delineation.common.exceptions import ProcessingError
+from floodplain_delineation.preparation.spatial import cell_geometry, to_pyproj
 
 
 def test_hand_threshold_spec_example():

@@ -1,0 +1,43 @@
+project:
+  name: synthetic_example
+indices:
+- hand
+- rem
+inputs:
+  dem: <raiz_do_projeto>/data/synthetic/dem.tif
+  pilot_area: <raiz_do_projeto>/data/synthetic/pilot_area.gpkg
+  pilot_layer: null
+  vertical_units: meters
+processing:
+  crs: ESRI:102033
+  target_resolution: null
+  dem_resampling: bilinear
+  buffer_distance: 600.0
+  buffer_units: meters
+  conditioning:
+    method: breach_least_cost
+    breach_least_cost:
+      max_distance_cells: 50
+      max_cost: null
+      minimize_distance: false
+      flat_increment: null
+    fill_remaining: true
+  flow:
+    algorithm: d8
+  drainage:
+    threshold_type: cells
+    threshold_value: 300.0
+  hand:
+    threshold: 5.0
+  rem:
+    sampling_interval_pixels: 10
+    idw_power: 2.0
+outputs:
+  directory: <raiz_do_projeto>/outputs/synthetic
+  intermediates: intermediate
+execution:
+  overwrite: false
+  resume: false
+  verbose: true
+  whitebox_executable: null
+  whitebox_version: null

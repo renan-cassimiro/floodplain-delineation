@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import os
 import copy
+import os
+import sys
 from pathlib import Path
 
 import geopandas as gpd
@@ -12,6 +13,12 @@ import pytest
 import rasterio
 from rasterio.transform import from_origin
 from shapely.geometry import box
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "wbt: integration test that requires the WhiteboxTools executable")
+
 
 NODATA = -9999.0
 X0, Y0, RES = 500000.0, 9000000.0, 30.0
@@ -50,6 +57,7 @@ def valley_terrain(height=120, width=150, seed=1) -> np.ndarray:
 
 def config_dict(tmp_path: Path, dem: Path, gpkg: Path, **over):
     cfg = {
+        "indices": ["hand"],
         "inputs": {"dem": str(dem), "pilot_area": str(gpkg), "pilot_layer": None, "vertical_units": "meters"},
         "processing": {
             "buffer_distance": 600,
@@ -69,6 +77,8 @@ def config_dict(tmp_path: Path, dem: Path, gpkg: Path, **over):
         for p in parts[:-1]:
             node = node[p]
         node[parts[-1]] = value
+    if "processing.rem" in over and "indices" not in over:
+        cfg["indices"] = ["hand", "rem"]
     return cfg
 
 
@@ -91,7 +101,7 @@ def valley_dataset(tmp_path):
 
 def wbt_executable_available() -> bool:
     try:
-        from floodplain_delineation.wbt import locate_executable
+        from floodplain_delineation.hydrology.whitebox import locate_executable
 
         locate_executable()
         return True

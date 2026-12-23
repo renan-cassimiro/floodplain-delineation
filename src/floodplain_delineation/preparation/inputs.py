@@ -25,9 +25,9 @@ from rasterio.windows import Window, bounds as window_bounds, from_bounds
 from shapely.geometry import box
 from shapely.geometry.base import BaseGeometry
 
-from .config import Config
-from .exceptions import InputError
-from .logging_utils import WarningCollector, get_logger
+from ..config import Config
+from ..common.exceptions import InputError
+from ..common.logging_utils import WarningCollector, get_logger
 from .spatial import (
     ProcessingCrs,
     cell_geometry,
@@ -45,6 +45,7 @@ _POLYGONAL = ("Polygon", "MultiPolygon")
 
 @dataclass(frozen=True)
 class DemInfo:
+    """Validated metadata of the source DEM."""
     path: Path
     crs: RioCRS
     pcrs: pyproj.CRS
@@ -87,6 +88,7 @@ class ProcessingGrid:
         return (t.c, t.f + t.e * self.height, t.c + t.a * self.width, t.f)
 
     def describe(self) -> Dict[str, object]:
+        """JSON-friendly description of the grid."""
         return {
             "crs": self.crs.to_string(),
             "width": self.width,
@@ -101,6 +103,7 @@ class ProcessingGrid:
 
 @dataclass
 class SpatialDomain:
+    """Pilot geometry, processing extent and master grid of one run."""
     pilot_full: BaseGeometry          # dissolved pilot geometry, processing CRS (may extend beyond the DEM)
     pilot: BaseGeometry               # pilot ∩ DEM footprint (processing CRS; used for final clipping)
     source_crs: str                   # CRS of the pilot file (as written)

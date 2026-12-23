@@ -10,13 +10,14 @@ from rasterio.transform import from_origin
 from rasterio.warp import calculate_default_transform, reproject
 
 from conftest import NODATA, config_dict, write_dem
-from floodplain_delineation import rasters, reprojection
+from floodplain_delineation.common import rasters
+from floodplain_delineation.preparation import reprojection
 from floodplain_delineation.config import DEFAULT_PROCESSING_CRS, parse_config
-from floodplain_delineation.exceptions import ConfigError, InputError
-from floodplain_delineation.inputs import prepare_spatial_domain, read_dem_info
-from floodplain_delineation.logging_utils import WarningCollector
-from floodplain_delineation.reprojection import reproject_dem
-from floodplain_delineation.spatial import resolve_processing_crs
+from floodplain_delineation.common.exceptions import ConfigError, InputError
+from floodplain_delineation.preparation.inputs import prepare_spatial_domain, read_dem_info
+from floodplain_delineation.common.logging_utils import WarningCollector
+from floodplain_delineation.preparation.reprojection import reproject_dem
+from floodplain_delineation.preparation.spatial import resolve_processing_crs
 
 ALBERS = RioCRS.from_string("ESRI:102033")
 
@@ -57,30 +58,24 @@ def test_resolution_and_resampling_are_validated(tmp_path, key, value):
 
 
 @pytest.mark.parametrize("rem, ok", [
-    ({"enabled": True, "sampling_interval_pixels": 10, "idw_power": 2.0}, True),
-    ({"enabled": False}, True),
-    ({"enabled": True}, False),                                              # interval is required
-    ({"enabled": True, "sampling_interval_pixels": 0}, False),
-    ({"enabled": True, "sampling_interval_pixels": 2.5}, False),
-    ({"enabled": True, "sampling_interval_pixels": True}, False),
-    ({"enabled": True, "sampling_interval_pixels": 5, "idw_power": 0}, False),
-    ({"enabled": True, "sampling_interval_pixels": 5, "idw_power": -1}, False),
-    ({"enabled": True, "sampling_interval_pixels": 5, "idw_power": float("inf")}, False),
-    ({"enabled": True, "sampling_interval_pixels": 5, "distance_crs": "EPSG:5880"}, False),   # parameter removed by design
+    ({"sampling_interval_pixels": 10, "idw_power": 2.0}, True),
+    ({"sampling_interval_pixels": 10}, True),
+    ({}, False),                                                              # interval is required
+    ({"sampling_interval_pixels": 0}, False),
+    ({"sampling_interval_pixels": 2.5}, False),
+    ({"sampling_interval_pixels": True}, False),
+    ({"sampling_interval_pixels": 5, "idw_power": 0}, False),
+    ({"sampling_interval_pixels": 5, "idw_power": -1}, False),
+    ({"sampling_interval_pixels": 5, "idw_power": float("inf")}, False),
+    ({"sampling_interval_pixels": 5, "enabled": True}, False),                # selection is made by `indices`
 ])
 def test_rem_configuration_validation(tmp_path, rem, ok):
     cfgd = config_dict(tmp_path, tmp_path / "d.tif", tmp_path / "p.gpkg", **{"processing.rem": rem})
     if ok:
-        r = parse_config(cfgd).processing.rem
-        assert r.idw_power == rem.get("idw_power", 2.0) and r.enabled is rem["enabled"]
+        assert parse_config(cfgd).processing.rem.idw_power == rem.get("idw_power", 2.0)
     else:
         with pytest.raises(ConfigError):
             parse_config(cfgd)
-
-
-def test_rem_is_disabled_by_default_so_existing_yaml_files_keep_working(tmp_path):
-    cfgd = config_dict(tmp_path, tmp_path / "d.tif", tmp_path / "p.gpkg")
-    assert "rem" not in cfgd["processing"] and parse_config(cfgd).processing.rem.enabled is False
 
 
 # --------------------------------------------------------------- warp ------------------
@@ -183,7 +178,7 @@ def test_warp_result_is_independent_of_the_memory_budget_and_of_stripe_boundarie
 
 
 def test_warp_settings_are_part_of_the_stage_fingerprint(tmp_path):
-    from floodplain_delineation.reprojection import warp_settings, warp_stripe_rows
+    from floodplain_delineation.preparation.reprojection import warp_settings, warp_stripe_rows
     assert warp_settings()["stripe_rows"] == reprojection.WARP_STRIPE_ROWS
     assert warp_stripe_rows(48316) == 1024 and warp_stripe_rows(10 ** 7) == 64 and warp_stripe_rows(100) == 1024
 

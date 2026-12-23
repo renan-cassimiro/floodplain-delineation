@@ -48,17 +48,34 @@ def setup_logging(log_file: Optional[Path] = None, verbose: bool = True, append:
 class WarningCollector:
     """Collects human-readable processing warnings and logs them as they occur."""
 
-    def __init__(self) -> None:
+    def __init__(self, deferred: bool = False) -> None:
         self._messages: List[str] = []
         self._log = get_logger("warnings")
+        self._deferred = deferred
 
     def add(self, message: str) -> None:
+        """Store a warning and log it (only stored while deferred)."""
         self._messages.append(message)
-        self._log.warning(message)
+        if not self._deferred:
+            self._log.warning(message)
+
+    def flush(self) -> None:
+        """Log the deferred warnings; call once the log file is configured."""
+        for message in self._messages:
+            self._log.warning(message)
+        self._deferred = False
 
     @property
     def messages(self) -> List[str]:
+        """Copy of the stored warnings."""
         return list(self._messages)
 
     def __len__(self) -> int:
         return len(self._messages)
+
+
+def format_duration(seconds: float) -> str:
+    """``h:mm:ss`` representation of a duration."""
+    hours, rest = divmod(int(round(seconds)), 3600)
+    minutes, secs = divmod(rest, 60)
+    return f"{hours:d}:{minutes:02d}:{secs:02d}"

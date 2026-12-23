@@ -4,12 +4,11 @@ The terrain is artificial (a gently sloping river valley with a flat floor, vall
 a tributary and smooth noise). It is only meant to exercise the pipeline; results say
 nothing about any real floodplain.
 
-Usage:  python scripts/make_synthetic_example.py --out-dir data
+Usage:  python tests/synthetic_data.py   (writes data/synthetic/)
 """
 
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 
 import geopandas as gpd
@@ -20,6 +19,7 @@ from shapely.geometry import box
 
 
 def build_dem(height: int = 240, width: int = 300, seed: int = 42) -> np.ndarray:
+    """Synthetic river valley with a tributary and smooth noise."""
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:height, 0:width].astype("float64")
     # main valley runs west->east with a gentle meander; elevation falls toward the east
@@ -43,10 +43,8 @@ def build_dem(height: int = 240, width: int = 300, seed: int = 42) -> np.ndarray
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--out-dir", default="data")
-    args = ap.parse_args()
-    out = Path(args.out_dir)
+    """Write the synthetic DEM and pilot area."""
+    out = Path(__file__).resolve().parents[1] / "data" / "synthetic"
     out.mkdir(parents=True, exist_ok=True)
 
     dem = build_dem()

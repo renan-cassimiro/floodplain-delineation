@@ -18,9 +18,9 @@ relative elevation to a drainage network derived from the DEM:
 **Intended use.** Exploratory geomorphological/hydrological research (e.g. Amazonian floodplains);
 no basin-specific parameter is hard-coded.
 
-**Second product: REM.** Optionally (`processing.rem.enabled`) the pipeline also writes a *Relative Elevation Model*:
-the DEM minus a surface interpolated (IDW) from the elevations of sampled drainage pixels, **separately for the exclusive
-catchment of every stream link** (section 6.1). It is independent of HAND and never feeds it.
+**Indices.** `indices` in the YAML selects `hand`, `rem` or both. The *Relative Elevation Model* (REM) is the DEM minus a
+surface interpolated (IDW) from sampled drainage elevations, **separately for the exclusive catchment of every stream
+link** (section 6.1). Shared steps run once; a non-selected index is never computed.
 
 **What the product is not.** It is a topographic approximation. It is not observed inundation, a
 hydraulic simulation, a flood-recurrence map, or a validated floodplain boundary. HAND thresholds
@@ -28,14 +28,30 @@ are not water levels.
 
 ## 2. Requirements and installation
 
-* Python >= 3.9 (developed and tested on 3.12).
-* Python packages: `numpy rasterio geopandas shapely>=2 pyproj pyyaml whitebox` (+ `pytest`).
-* WhiteboxTools executable. `pip install whitebox` ships/downloads it. It is located, in order, from
-  `execution.whitebox_executable`, the `WBT_EXE` environment variable, the `whitebox` package, then `PATH`.
-
 ```bash
-pip install -r requirements.txt
-pip install -e .            # optional: installs the `floodplain-delineation` command
+conda env create -f environment.yml
+conda activate floodplain-delineation
+```
+
+There is no package installation. WhiteboxTools is taken from `execution.whitebox_executable` when set; otherwise from
+`WBT_EXE`, or the `whitebox` package and then `PATH`. Tested with the v2.0.0 binary only.
+
+### Project layout
+
+```
+config/            one complete YAML per application (example, amazon_basin, synthetic)
+data/input/        your input data (not versioned)
+data/synthetic/    small artificial DEM and pilot area for config/synthetic.yaml
+docs/              methodology; docs/example/ has metadata of a synthetic run
+scripts/           run_pipeline.py (single entry point)
+src/floodplain_delineation/
+├── config.py  pipeline.py      YAML validation and orchestration
+├── preparation/                inputs, spatial, reprojection
+├── hydrology/                  conditioning, routing (D8, drainage), whitebox
+├── indices/                    hand, rem (one module per index)
+├── execution/                  stages, manifest (resume), outputs (folders, metadata)
+└── common/                     exceptions, logging_utils, rasters
+tests/             tests and the synthetic data generator
 ```
 
 ## 3. Input specification
@@ -60,14 +76,16 @@ pip install -e .            # optional: installs the `floodplain-delineation` co
 
 ## 4. Running
 
+In an IDE, edit `CONFIG_PATH` in `scripts/run_pipeline.py` and run the file. In a terminal:
+
 ```bash
-python scripts/make_synthetic_example.py --out-dir data     # synthetic DEM + pilot area (optional)
-python -m floodplain_delineation.cli --config config/example.yaml
-python -m floodplain_delineation.cli --help
+python scripts/run_pipeline.py                      # uses CONFIG_PATH
+python scripts/run_pipeline.py config/other.yaml    # another YAML
+python scripts/run_pipeline.py config/synthetic.yaml       # synthetic example
 ```
 
-Exit status: `0` success, `1` expected failure (config/input/processing/output), `2` usage error, `3` unexpected error.
-Relative paths in the YAML are resolved against the **current working directory**.
+Exit status: `0` success, `1` expected failure (configuration, input, processing, output).
+**Relative paths are resolved against the project root**, not the working directory.
 
 ## 5. Configuration guide
 
@@ -75,6 +93,7 @@ See `config/example.yaml`. Every scientific parameter is **required**; unknown k
 
 | Key | Required | Units / values | Notes |
 |---|---|---|---|
+| `indices` | yes | list with `hand`, `rem` | what is computed |
 | `inputs.dem`, `inputs.pilot_area` | yes | paths | `pilot_area: null` processes the whole DEM footprint |
 | `inputs.pilot_layer` | no | layer name or `null` | warning if the GPKG has several layers and none is named |
 | `inputs.vertical_units` | yes | `meters`, `centimeters`, `decimeters`, `feet`, `us_survey_feet` | documents the unit of DEM and HAND threshold |
@@ -89,25 +108,19 @@ See `config/example.yaml`. Every scientific parameter is **required**; unknown k
 | `processing.conditioning.breach_least_cost.minimize_distance` | no (`false`) | bool | `--min_dist` |
 | `processing.conditioning.breach_least_cost.flat_increment` | no | `> 0` or `null` | `--flat_increment`; `null`: tool default |
 | `processing.conditioning.fill_remaining` | no (`false`) | bool | `breach_least_cost` only: after the breach, fill what is left (second step) |
-| `processing.rem.enabled` | no (`false`) | bool | compute the REM (section 6.1); `Subbasins` runs only then |
-| `processing.rem.sampling_interval_pixels` | with `rem.enabled` | whole number `>= 1` | block size N of the drainage sampling; `1` keeps every drainage pixel |
+| `processing.rem.sampling_interval_pixels` | with `rem` | whole number `>= 1` | block size N of the drainage sampling; `1` keeps every drainage pixel |
 | `processing.rem.idw_power` | no (`2.0`) | `> 0`, finite | IDW exponent |
 | `processing.flow.algorithm` | yes | `d8` | the only supported algorithm |
 | `processing.drainage.threshold_type` | yes | `cells`, `area_km2` | |
 | `processing.drainage.threshold_value` | yes | `> 0` (whole number for `cells`) | minimum contributing cells / km2 |
-| `processing.hand.threshold` | yes | `>= 0`, DEM vertical units | |
+| `processing.hand.threshold` | with `hand` | `>= 0`, DEM vertical units | |
 | `outputs.directory` | yes | path | |
-| `outputs.intermediates`, `outputs.final` | no (`intermediate`, `final`) | relative names | must differ, no `..` |
-| `outputs.save_*` | no (`true`) | bool | `false` deletes that intermediate after the run (`save_basins`, `save_rem_samples`, `save_rem_drainage_surface` for the REM) |
-| `outputs.rem` | no (`rem`) | relative name | sub-directory of `rem.tif` and the IDW surface |
+| `outputs.intermediates` | no (`intermediate`) | relative name | cannot be `hand` or `rem`; no `..` |
 | `execution.overwrite` | no (`false`) | bool | start from scratch; conflicts are checked **before** any processing |
 | `execution.resume` | no (`false`) | bool | reuse up-to-date stages of a previous run (section 11). Mutually exclusive with `overwrite` |
 | `execution.verbose` | no (`true`) | bool | DEBUG vs INFO logging |
 | `execution.whitebox_executable` | no | path | |
 | `execution.whitebox_version` | no | e.g. `"2.4.0"` | exact WhiteboxTools version required; without it a warning is recorded for versions not covered by the tests |
-| `execution.max_procs` | no | integer >= 1 | passed to WhiteboxTools as `--max_procs`; many of its tools are single-threaded, so the effect depends on the tool |
-| `execution.heartbeat_seconds` | no (`300`) | seconds >= 1 | interval of the progress message while a long WhiteboxTools run is active |
-| `execution.scratch_directory` | no | path | fast local disk for the *raw* WhiteboxTools outputs (see section 11) |
 
 ## 6. Processing methodology
 
@@ -156,7 +169,7 @@ drainage elevations, per basin. Both are computed; neither depends on the other.
    delineates the basins that drain to the DEM edge. The pipeline hands `Subbasins` an int32 copy of the drainage raster with NoData
    `-9999`, because the tool gives its output the NoData of the streams raster (the pipeline's own uint8 raster has 255, which would
    erase basin 255). Validated: IDs positive integers, every drainage cell has an ID, no ID on DEM-nodata cells, no basin without a
-   drainage cell (warned). A single unit is used as is. The units are as coarse as the drainage threshold makes the network.
+   drainage cell (error). A single unit is used as is. The units are as coarse as the drainage threshold makes the network.
 2. **Sampling (`rem_samples.npz`).** The grid is divided into N x N pixel blocks anchored at the grid origin
    (`sampling_interval_pixels`); in each block, **for each basin that has valid drainage pixels there**, the pixel closest to the
    block centre is kept (ties: row, then column; independent of reading order). With N = 1 every valid drainage pixel is kept.
@@ -176,36 +189,39 @@ one CPU thread: 1.2e9 evaluations in 21 s (about 5.6e7 per second; 16 M-cell DEM
 to larger rasters; large basins with long links and a small interval make it grow quickly, so raise the interval before anything
 else.
 
-*Reference DEM.* The REM uses the unconditioned DEM; HAND uses the conditioned one (unchanged). The method description asks for the
-initial DEM, while one line of the task statement says the opposite; the explicit method definition was followed.
+*Reference DEM.* The REM uses the unconditioned DEM; HAND uses the conditioned one.
 
 ## 7. Outputs
+
+The product folders are fixed: `hand/` is created when `hand` is selected, `rem/` when `rem` is selected.
 
 ```
 outputs/
 ├── intermediate/
-│   ├── dem_processing_crs.tif      unconditioned DEM on the processing grid (master grid; float32 for integer DEMs)
-│   ├── conditioned_dem.tif         conditioned DEM (processing extent)
-│   ├── flow_direction.tif          D8 codes: 1=NE 2=E 4=SE 8=S 16=SW 32=W 64=NW 128=N, 0=no downstream neighbour
+│   ├── dem_processing_crs.tif      unconditioned DEM on the processing grid (master grid)
+│   ├── conditioned_dem.tif
+│   ├── flow_direction.tif          D8: 1=NE 2=E 4=SE 8=S 16=SW 32=W 64=NW 128=N, 0=no downstream neighbour
 │   ├── flow_accumulation.tif       contributing cells
 │   ├── drainage_network.tif        uint8: 1 drainage, 0 other, 255 nodata
-│   ├── hand.tif                    HAND in DEM vertical units (nodata where no drainage association)
-│   ├── basins.tif                  REM: stream-link basin IDs (int32; NoData -9999)
-│   └── rem_samples.npz             REM: sampled drainage pixels (basin, row, col, x, y, z)
+│   ├── basins.tif                  rem: stream-link basin IDs
+│   └── rem_samples.npz             rem: basin, row, col, x, y, z
+├── hand/
+│   ├── hand.tif                    DEM vertical units; nodata without drainage association
+│   └── potential_floodplain.tif    uint8: 1 potential, 0 other, 255 nodata; clipped to the pilot area
 ├── rem/
-│   ├── rem_drainage_surface.tif    REM: IDW surface of drainage elevations (float32)
-│   └── rem.tif                     REM: DEM - surface (float32, negatives kept)
-├── final/
-│   └── potential_floodplain.tif    uint8: 1 potential floodplain, 0 other, 255 nodata; clipped to the pilot area
-├── stage_manifest.json             stage fingerprints for resume
-├── processing_area.gpkg            pilot (clipped / full), requested and effective processing extents
-├── processing_summary.json         parameters, CRS, resolution, thresholds, stats, versions, warnings, limitations
-└── processing.log
+│   ├── rem_drainage_surface.tif    float32
+│   └── rem.tif                     float32, negatives kept
+├── effective_config.yaml           configuration actually used (can be run again)
+├── processing_summary.json         run id, parameters, versions, Git commit, stages, timings, warnings, limitations
+├── processing.log
+├── processing_area.gpkg
+└── stage_manifest.json             resume
 ```
 
-All rasters share the processing grid (CRS, transform, shape) of `dem_processing_crs.tif`; the final mask is that grid cropped to the pilot window. Intermediates cover the
-whole processing extent (pilot + buffer); only the final product is clipped. `processing_summary.json` is also written
-(with `"status": "failed"` and the error) when a run fails after the overwrite check.
+All rasters share the processing grid; the floodplain mask is cropped to the pilot window. All intermediates are kept.
+Existing outputs are an error unless `overwrite` (deletes every known output of the directory) or `resume` is set.
+When resuming with a different `indices`, files of the non-selected index stay on disk and the run warns that they do
+not belong to it.
 
 ## 8. Scientific limitations
 
@@ -235,45 +251,21 @@ whole processing extent (pilot + buffer); only the final product is clipped. `pr
 
 ## 10. Reproducibility
 
-The summary stores the effective configuration, the SHA-256 of the YAML file, input paths, software versions (Python, numpy,
-rasterio, GDAL, geopandas, shapely, pyproj, PyYAML, `whitebox` package, WhiteboxTools binary), every WhiteboxTools call (tool,
-flags, exit status), UTC timestamps, warnings and limitations. Output organisation is fixed as shown above.
-Stage fingerprints and the durations/peak memory of every stage and WhiteboxTools call are stored too (section 11).
+See `processing_summary.json` and `effective_config.yaml` (section 7). Stage durations are in the summary and the log.
 
-## 11. Large rasters, resume and monitoring (v0.2.0)
+## 11. Large rasters and resume
 
-Developed after a run on a ~917 M-cell DEM (18 993 x 48 316) that failed in `D8Pointer`.
+**WhiteboxTools outputs are rewritten by GDAL** block by block before another tool reads them: WhiteboxTools 2.4.0 could
+not read its own 3.7 GB `conditioned_dem.tif` (`Error converting TAG(34737) to ASCII`). The root cause was not confirmed
+and the rewrite has been tested only with the 2.0.0 binary.
 
-**WhiteboxTools outputs are rewritten by GDAL.** Each raster written by WhiteboxTools (to a raw file in the working
-directory) is copied block by block by GDAL into its final name (same grid, dtype, nodata, CRS, uncompressed GeoTIFF/BigTIFF)
-before any other tool reads it. Reason: WhiteboxTools 2.4.0 could not read its own 3.7 GB `conditioned_dem.tif`
-(`Error converting TAG(34737) to ASCII` in `whitebox-raster/.../ifd.rs`) although GDAL read it correctly, while it did read a
-GDAL-written file of the same size. The root cause inside WhiteboxTools was **not** confirmed; the rewrite is a workaround
-that follows from that observation and has been tested here only with the 2.0.0 binary (where the failure does not occur).
+**Memory.** Python stages work on full-width row stripes (`rasters.BLOCK_BYTES`). WhiteboxTools still loads whole rasters.
+Memory is not monitored by the pipeline.
 
-**Memory.** Validation, statistics and the final mask are computed on full-width row stripes (`rasters.BLOCK_BYTES`, 192 MB),
-so Python memory does not grow with the raster. Measured here (synthetic data): 0.42 GiB peak at 180 M cells; the previous
-whole-array code needed 1.11 GiB at 36 M cells (about 31 bytes per cell). WhiteboxTools itself still loads whole rasters;
-its memory is sampled and reported per call. HAND percentiles come from a 100 000-bin histogram (error <= one bin width,
-reported in the summary); other statistics are exact.
-
-**Resume.** `execution.resume: true` reuses a stage when its fingerprint (relevant parameters, upstream fingerprints, DEM path/size/mtime,
-window, WhiteboxTools and package version) matches `stage_manifest.json` and its output files exist with the recorded size.
-Examples: changing `hand.threshold` re-runs only the final stage; changing the drainage threshold re-runs drainage and HAND;
-changing the DEM, window, conditioning method or WhiteboxTools version re-runs what depends on it. A failed or interrupted run
-keeps its completed stages. Limits: the DEM is identified by path/size/mtime, not content hash; hand-edited intermediates are
-only detected through their size. With `save_*: false` a deleted intermediate is recomputed only if a later stage needs it.
-
-**Monitoring.** The log shows, per stage, elapsed time and peak memory; during WhiteboxTools runs it prints a heartbeat every
-`heartbeat_seconds` (elapsed time, tool memory) and streams the tool output to DEBUG. Before heavy work a pre-flight estimate
-(raster size, disk needed vs free, available memory/container limit, CPUs) is logged and warnings are recorded. The conditioning
-diagnostics include the distribution of elevation decreases (approximate p50/p95/p99 and the number of cells lowered by more than
-1, 5, 10, 25 and 50 vertical units). `processing_summary.json` has `preflight`, `performance`, `whitebox_calls` (seconds and sampled
-memory) and `stages_reused_from_previous_run`.
-
-**Practical.** Run long jobs detached (`nohup ... &` or `tmux`) so a closed Jupyter session cannot kill them. Check
-`cat /sys/fs/cgroup/memory.max`: the container limit may be below the machine's RAM. Point `outputs.directory` (and optionally
-`execution.scratch_directory`) to local disk if the input lives on a network file system.
+**Resume.** `execution.resume: true` reuses a stage when its fingerprint (relevant parameters, upstream fingerprints, DEM
+path/size/mtime, grid, tool and package versions) matches `stage_manifest.json` and its output files exist with the
+recorded size. Limits: inputs are not hashed by content; hand-edited intermediates are detected only through their size.
+Manifests from version 0.3 are ignored.
 
 ## 12. Tests
 
@@ -281,5 +273,6 @@ memory) and `stages_reused_from_previous_run`.
 pytest                    # all tests
 pytest -m "not wbt"       # skip tests that need the WhiteboxTools executable
 ```
-Tests use synthetic rasters only (131 tests, including resume scenarios, stripe-independence of every block-wise stage and the GDAL rewrite). Tests marked `wbt` run the real executable (they are skipped if it is not found);
-failure propagation is tested with a fake executable (`tests/fake_wbt.py`).
+
+Synthetic rasters only. Tests marked `wbt` run the real executable; failure propagation uses `tests/fake_wbt.py`.
+Passing tests are not a scientific validation.

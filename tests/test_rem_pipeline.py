@@ -5,14 +5,14 @@ import pytest
 import rasterio
 
 from conftest import NODATA, RES, X0, Y0, box, config_dict, requires_wbt, valley_terrain, write_dem, write_gpkg
-from floodplain_delineation import rasters
+from floodplain_delineation.common import rasters
 from floodplain_delineation.config import parse_config
 from floodplain_delineation.pipeline import run_pipeline
-from floodplain_delineation.rem import load_samples
-from floodplain_delineation.wbt import WhiteboxRunner
+from floodplain_delineation.indices.rem import load_samples
+from floodplain_delineation.hydrology.whitebox import WhiteboxRunner
 
 pytestmark = [requires_wbt, pytest.mark.wbt]
-REM_ON = {"enabled": True, "sampling_interval_pixels": 3, "idw_power": 2.0}
+REM_ON = {"sampling_interval_pixels": 3, "idw_power": 2.0}
 REM_STAGES = ["basins", "rem_samples", "rem_surface", "rem"]
 HAND_STAGES = ["dem_reprojection", "conditioning", "flow_direction", "flow_accumulation", "drainage", "hand"]
 
@@ -28,7 +28,8 @@ def dataset(tmp_path):
 
 
 def cfg_of(tmp_path, dem, gpkg, rem=REM_ON, **over):
-    return parse_config(config_dict(tmp_path, dem, gpkg, **{"processing.rem": rem, **over}))
+    extra = {} if rem is None else {"processing.rem": rem}
+    return parse_config(config_dict(tmp_path, dem, gpkg, **{**extra, **over}))
 
 
 def tools(summary):
@@ -84,18 +85,18 @@ def test_rem_products_match_an_independent_brute_force_computation(dataset, tmp_
     st = s["stages"]["basins"]
     assert st["cells_with_id"] + st["cells_without_id"] == int((ref_dem != dnd).sum())
     assert set(np.unique(basins[drain == 1]).tolist()) == set(np.unique(basins[basins >= 1]).tolist()) and st["basins_without_drainage_cells"] == 0
-    assert s["rem"]["enabled"] and s["rem"]["basins"] == st["basins"] and s["rem"]["samples"] == len(table)
+    assert s["stages"]["rem_samples"]["samples"] == len(table)
     assert s["stages"]["rem"]["valid_cells"] == int(ok.sum())
 
 
 def test_rem_never_changes_hand_or_the_floodplain_mask(dataset, tmp_path):
     dem, gpkg, _ = dataset
-    off = run_pipeline(cfg_of(tmp_path / "off", dem, gpkg, rem={"enabled": False}))
+    off = run_pipeline(cfg_of(tmp_path / "off", dem, gpkg, rem=None))
     on = run_pipeline(cfg_of(tmp_path / "on", dem, gpkg))
     assert "Subbasins" not in tools(off) and tools(on).count("Subbasins") == 1
-    assert off["rem"] == {"enabled": False} and not (tmp_path / "off" / "out" / "rem").exists()
-    for rel in ("intermediate/hand.tif", "intermediate/conditioned_dem.tif", "intermediate/drainage_network.tif",
-                "final/potential_floodplain.tif"):
+    assert not (tmp_path / "off" / "out" / "rem").exists()
+    for rel in ("hand/hand.tif", "intermediate/conditioned_dem.tif", "intermediate/drainage_network.tif",
+                "hand/potential_floodplain.tif"):
         a, _, _ = read(tmp_path / "off" / "out" / rel); b, _, _ = read(tmp_path / "on" / "out" / rel)
         assert np.array_equal(a, b), rel
     strip = lambda d: {k: v for k, v in d.items() if k != "path"}  # noqa: E731
@@ -135,14 +136,14 @@ def test_changing_the_sampling_interval_reruns_only_the_rem_sampling_chain(datas
     first(dataset, tmp_path)
     s2 = again(dataset, tmp_path, rem={**REM_ON, "sampling_interval_pixels": 5})
     assert s2["stages_reused_from_previous_run"] == HAND_STAGES + ["basins"] and tools(s2) == []     # no WhiteboxTools needed
-    assert {k for k, v in s2["performance"]["stages"].items() if v["status"] == "run"} == {"rem_samples", "rem_surface", "rem", "floodplain"}
+    assert {k for k, v in s2["stage_timings"].items() if v["status"] == "run"} == {"rem_samples", "rem_surface", "rem", "floodplain", "spatial_preparation"}
 
 
 def test_changing_the_idw_power_reruns_only_surface_and_rem(dataset, tmp_path):
     first(dataset, tmp_path)
     s2 = again(dataset, tmp_path, rem={**REM_ON, "idw_power": 3.0})
     assert s2["stages_reused_from_previous_run"] == HAND_STAGES + ["basins", "rem_samples"] and tools(s2) == []
-    assert {k for k, v in s2["performance"]["stages"].items() if v["status"] == "run"} == {"rem_surface", "rem", "floodplain"}
+    assert {k for k, v in s2["stage_timings"].items() if v["status"] == "run"} == {"rem_surface", "rem", "floodplain", "spatial_preparation"}
 
 
 def test_changing_the_drainage_threshold_invalidates_basins_and_everything_after_it(dataset, tmp_path):
@@ -183,10 +184,10 @@ def test_changing_a_conditioning_parameter_invalidates_conditioning_and_downstre
 
 
 def test_enabling_the_rem_later_runs_only_the_rem_stages(dataset, tmp_path):
-    first(dataset, tmp_path, rem={"enabled": False})
+    first(dataset, tmp_path, rem=None)
     s2 = again(dataset, tmp_path)
     assert tools(s2) == ["Subbasins"] and s2["stages_reused_from_previous_run"] == HAND_STAGES
-    assert s2["rem"]["enabled"] and (tmp_path / "out" / "rem" / "rem.tif").is_file()
+    assert (tmp_path / "out" / "rem" / "rem.tif").is_file()
 
 
 # ----------------------------------------------------------------------- global CRS -------------------------
@@ -196,7 +197,7 @@ def test_pipeline_in_the_global_crs_keeps_every_product_on_one_grid(dataset, tmp
     out = tmp_path / "out"
     grids = {}
     for rel in ("intermediate/dem_processing_crs.tif", "intermediate/conditioned_dem.tif", "intermediate/flow_direction.tif",
-                "intermediate/flow_accumulation.tif", "intermediate/drainage_network.tif", "intermediate/hand.tif",
+                "intermediate/flow_accumulation.tif", "intermediate/drainage_network.tif", "hand/hand.tif",
                 "intermediate/basins.tif", "rem/rem_drainage_surface.tif", "rem/rem.tif"):
         _, _, r = read(out / rel)
         grids[rel] = (r.crs.to_string()[:12], r.transform, r.shape)
@@ -207,3 +208,34 @@ def test_pipeline_in_the_global_crs_keeps_every_product_on_one_grid(dataset, tmp
     assert sp["cell_area_km2"] == pytest.approx(30 * 30 / 1e6, rel=1e-9)               # equal-area CRS: exact cell area
     assert s["stages"]["dem_reprojection"]["resampling"] == "bilinear"
     assert s["stages"]["rem"]["valid_cells"] > 0
+
+
+# ----------------------------------------------------------------------- index selection ----------------------
+def test_rem_alone_never_computes_hand_or_the_mask(dataset, tmp_path):
+    dem, gpkg, _ = dataset
+    s = run_pipeline(cfg_of(tmp_path / "rem_only", dem, gpkg, **{"indices": ["rem"]}))
+    both = run_pipeline(cfg_of(tmp_path / "both", dem, gpkg))
+    out = tmp_path / "rem_only" / "out"
+    assert "ElevationAboveStream" not in tools(s) and not (out / "hand").exists()
+    assert "hand" not in s["stages"] and "floodplain" not in s["stages"]
+    assert not {"hand", "potential_floodplain"} & set(s["outputs"])
+    assert len(tools(both)) == len(tools(s)) + 1                              # shared steps run once
+    for rel in ("rem/rem.tif", "rem/rem_drainage_surface.tif"):
+        a, _, _ = read(out / rel); b, _, _ = read(tmp_path / "both" / "out" / rel)
+        assert np.array_equal(a, b), rel
+
+
+def test_resume_with_another_selection_warns_about_files_that_are_not_part_of_the_run(dataset, tmp_path):
+    first(dataset, tmp_path, rem=None)
+    s2 = again(dataset, tmp_path, **{"indices": ["rem"]})
+    assert tools(s2) == ["Subbasins"]
+    assert (tmp_path / "out" / "hand" / "hand.tif").is_file()
+    assert any("non-selected index 'hand'" in m for m in s2["warnings"])
+    assert "hand" not in s2["outputs"]
+
+
+def test_overwrite_removes_products_of_a_previous_selection(dataset, tmp_path):
+    first(dataset, tmp_path)
+    dem, gpkg, _ = dataset
+    run_pipeline(cfg_of(tmp_path, dem, gpkg, **{"indices": ["rem"], "execution.overwrite": True}))
+    assert not list((tmp_path / "out" / "hand").glob("*"))

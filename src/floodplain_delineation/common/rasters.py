@@ -23,16 +23,20 @@ log = get_logger("rasters")
 #: Whole-raster arrays are never materialised in the processing stages: a 900 M-cell DEM is
 #: handled as full-width row stripes, so Python memory stays independent of the raster size.
 BLOCK_BYTES = 192 * 2 ** 20
+#: Bins of the histograms used for percentiles computed block by block.
+HISTOGRAM_BINS = 100_000
 
 
 @dataclass(frozen=True)
 class GridInfo:
+    """Shape, transform and CRS of a raster."""
     height: int
     width: int
     transform: Affine
     crs: Optional[RioCRS]
 
     def same_grid(self, other: "GridInfo") -> bool:
+        """Same shape and transform (sub-pixel tolerance)."""
         if (self.height, self.width) != (other.height, other.width):
             return False
         tol = 1e-6 * min(abs(self.transform.a), abs(self.transform.e))
@@ -47,18 +51,6 @@ def valid_mask(array: np.ndarray, nodata: Optional[float]) -> np.ndarray:
     if nodata is not None and np.isfinite(nodata):
         mask &= array != array.dtype.type(nodata)
     return mask
-
-
-def read_band(path: Path) -> Tuple[np.ndarray, np.ndarray, GridInfo, Optional[float]]:
-    """Read band 1 -> (array, valid_mask, grid, nodata)."""
-    try:
-        with rasterio.open(path) as src:
-            arr = src.read(1)
-            grid = GridInfo(src.height, src.width, src.transform, src.crs)
-            nodata = src.nodata
-    except Exception as exc:
-        raise ProcessingError(f"Cannot read raster {path}: {exc}") from exc
-    return arr, valid_mask(arr, nodata), grid, nodata
 
 
 def block_rows(width: int, bytes_per_cell: int, align: int = 1) -> int:
@@ -85,6 +77,7 @@ def shift_rows(transform: Affine, rows: int) -> Affine:
 
 
 def grid_of(path: Path) -> GridInfo:
+    """Read the grid of a raster."""
     with rasterio.open(path) as src:
         return GridInfo(src.height, src.width, src.transform, src.crs)
 
@@ -117,47 +110,11 @@ def ensure_same_grid(
         raise ProcessingError(f"{what}: output CRS differs from the DEM CRS ({found.crs} vs {reference.crs}).")
 
 
-def write_raster(
-    path: Path,
-    array: np.ndarray,
-    *,
-    transform: Affine,
-    crs: RioCRS,
-    nodata: Optional[float],
-    compress: Optional[str] = "deflate",
-    tags: Optional[Dict[str, Any]] = None,
-    description: Optional[str] = None,
-) -> None:
-    """Write a single-band GeoTIFF."""
-    profile: Dict[str, Any] = dict(
-        driver="GTiff",
-        height=array.shape[0],
-        width=array.shape[1],
-        count=1,
-        dtype=array.dtype,
-        crs=crs,
-        transform=transform,
-        nodata=nodata,
-        BIGTIFF="IF_SAFER",
-    )
-    if compress:
-        profile["compress"] = compress
-    try:
-        with rasterio.open(path, "w", **profile) as dst:
-            dst.write(array, 1)
-            if tags:
-                dst.update_tags(**{k: str(v) for k, v in tags.items()})
-            if description:
-                dst.set_band_description(1, description)
-    except Exception as exc:
-        raise ProcessingError(f"Cannot write raster {path}: {exc}") from exc
-
-
 def normalize_geotiff(src_path: Path, dst_path: Path) -> None:
     """Rewrite a GeoTIFF with GDAL, block by block, preserving grid, dtype, nodata, CRS and tags.
 
     The output is a plain uncompressed GeoTIFF (BigTIFF when needed) with the same layout as
-    the DEM written by :func:`write_raster`, a profile WhiteboxTools reads reliably. The data
+    the DEM written by the pipeline, a profile WhiteboxTools reads reliably. The data
     are copied unchanged. Written to a temporary name and moved into place only when complete.
     """
     tmp = dst_path.with_name(dst_path.name + ".partial")
@@ -240,3 +197,15 @@ def create_raster(
     except BaseException:
         Path(path).unlink(missing_ok=True)
         raise
+
+
+def histogram_quantile(counts: np.ndarray, lo: float, bin_width: float, q: float) -> float:
+    """Quantile ``q`` from a histogram starting at ``lo`` (linear within the bin)."""
+    total = int(counts.sum())
+    cum = np.cumsum(counts)
+    target = q * total
+    idx = int(np.searchsorted(cum, target, side="left"))
+    idx = min(idx, len(counts) - 1)
+    before = int(cum[idx - 1]) if idx > 0 else 0
+    frac = (target - before) / counts[idx] if counts[idx] else 0.0
+    return float(lo + (idx + min(max(frac, 0.0), 1.0)) * bin_width)

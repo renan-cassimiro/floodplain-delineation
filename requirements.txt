@@ -1,8 +1,0 @@
-numpy
-rasterio
-geopandas
-shapely>=2.0
-pyproj
-pyyaml
-whitebox
-pytest
