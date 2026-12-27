@@ -17,7 +17,7 @@ settings.json
 # Data and products (never commit rasters, local inputs or run outputs)
 data/input/
 data/output/
-outputs/
+/outputs/
 *.tif
 *.tiff
 *.npz
