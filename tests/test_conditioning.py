@@ -5,10 +5,10 @@ import pytest
 import rasterio
 
 from conftest import NODATA, RES, X0, Y0, box, config_dict, requires_wbt, valley_terrain, write_dem, write_gpkg
-from floodplain_delineation.config import parse_config
-from floodplain_delineation.common.exceptions import ConfigError
-from floodplain_delineation.pipeline import run_pipeline
-from floodplain_delineation.hydrology.conditioning import conditioning_plan
+from src.configuration.config import parse_config
+from src.exceptions import ConfigError
+from src.execution.pipeline import run_pipeline
+from src.hydrology.conditioning import conditioning_plan
 
 
 def proc(tmp_path, conditioning):
@@ -83,7 +83,7 @@ def test_least_cost_breach_runs_and_passes_the_configured_flags(tmp_path):
     assert call["flags"][:1] == [f"--dem={tmp_path / 'out' / 'intermediate' / 'dem_processing_crs.tif'}"]
     assert call["flags"][1:4] == ["--dist=15", "--max_cost=500.0", "--min_dist"]          # exactly what was configured
     assert call["flags"][4].startswith("--output=") and call["flags"][4].endswith("conditioned_dem.wbt_raw.tif") and len(call["flags"]) == 5
-    assert s["stages"]["conditioning"]["tool"] == "BreachDepressionsLeastCost" and s["status"] == "success"
+    assert s["stages"]["conditioning"]["tool"] == "BreachDepressionsLeastCost" and s["run"]["status"] == "success"
     assert s["configuration"]["effective"]["processing"]["conditioning"]["breach_least_cost"]["max_distance_cells"] == 15
 
 
@@ -105,5 +105,5 @@ def test_breach_then_fill_fills_what_the_bounded_breach_could_not_cross(tmp_path
     assert s1["max_elevation_increase"] < 0.1 and s1["max_elevation_decrease"] > 0
     assert s2["max_elevation_increase"] > 10.0 and s2["max_elevation_decrease"] == 0.0     # filling never lowers terrain
     # the filled pit has a defined outlet: fewer cells without a downstream neighbour than with the pit left in place
-    assert fill["stages"]["flow_direction"]["cells_without_direction"] < no_fill["stages"]["flow_direction"]["cells_without_direction"]
+    assert fill["stages"]["flow_routing"]["direction"]["cells_without_direction"] < no_fill["stages"]["flow_routing"]["direction"]["cells_without_direction"]
     assert not list((tmp_path / "b" / "out" / "intermediate").rglob("conditioning_step*"))   # temporary raster removed

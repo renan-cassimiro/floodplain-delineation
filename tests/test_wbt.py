@@ -4,10 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from floodplain_delineation.common.exceptions import WhiteboxError
-from floodplain_delineation.common.logging_utils import WarningCollector, format_duration
-from floodplain_delineation.pipeline import _check_wbt_version
-from floodplain_delineation.hydrology.whitebox import WhiteboxRunner, locate_executable, parse_version
+from src.exceptions import WhiteboxError
+from src.wbt import WhiteboxRunner, locate_executable
 
 FAKE = Path(__file__).parent / "fake_wbt.py"
 
@@ -41,19 +39,3 @@ def test_version_and_recorded_calls(runner, tmp_path, monkeypatch):
 def test_missing_executable_has_actionable_message(tmp_path):
     with pytest.raises(WhiteboxError, match="not found"):
         locate_executable(tmp_path / "nope")
-
-
-def test_parse_version_and_duration():
-    assert parse_version("WhiteboxTools v2.4.0 (c) Dr. John Lindsay") == "2.4.0"
-    assert parse_version("WhiteboxTools vFAKE") is None
-    assert format_duration(3725) == "1:02:05"
-
-
-def test_version_pin_and_untested_version_warning():
-    w = WarningCollector()
-    _check_wbt_version("2.0.0", "WhiteboxTools v2.0.0 by Dr. ...", w)
-    assert len(w) == 0
-    with pytest.raises(WhiteboxError, match="whitebox_version"):
-        _check_wbt_version("2.4.0", "WhiteboxTools v2.0.0 by Dr. ...", w)
-    _check_wbt_version(None, "WhiteboxTools v2.4.0 (c) ...", w)
-    assert len(w) == 1 and "not covered" in w.messages[0]

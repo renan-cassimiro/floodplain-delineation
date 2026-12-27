@@ -1,55 +1,51 @@
-# Example configuration (illustrative values only -- NOT calibrated for any basin).
-# Relative paths are resolved against the project root.
+# Example configuration for the small SYNTHETIC data set (artificial valley, 240 x 300 cells at 30 m, UTM 20S).
+# It only exercises the workflow: the results say nothing about any real floodplain, and the parameter values are
+# illustrative, NOT calibrated. Relative paths are taken from the PROJECT ROOT.
+#   python scripts/make_synthetic_example.py          # writes data/input/dem.tif and data/input/pilot_area.gpkg
+#   python scripts/run_pipeline.py config/example.yaml
 project:
-  name: "potential_floodplain_delineation"
+  name: "example"
 
-# Indices to compute: hand, rem or both.
-indices:
-  - hand
-  - rem
+# Indices to compute: any non-empty subset of [hand, rem]. processing.hand / processing.rem are required for a selected
+# index and rejected for an index that is not selected.
+indices: [hand, rem]
 
 inputs:
-  dem: "data/input/xingu_river/xingu_river_fathomdem_30m_reprojetado.tif"                 # single-band elevation raster with CRS and nodata
-  pilot_area: "data/input/xingu_river/xingu_river_study_area_bounding_box.gpkg" # polygon layer(s); multiple polygons are dissolved
-  pilot_layer: null                   # optional GPKG layer name
-  vertical_units: "meters"            # vertical unit of the DEM (documentation + HAND threshold unit)
+  dem: "data/input/dem.tif"
+  pilot_area: "data/input/pilot_area.gpkg"
+  pilot_layer: null
+  vertical_units: "meters"
 
 processing:
-  # All hydrological processing and the REM run on ONE grid in a projected CRS. The input DEM is reprojected
-  # once (stage 0) -- unless it already is in this CRS at the requested resolution, then it is only cropped.
-  crs: "EPSG:31982"                  # projected CRS (SIRGAS 2000 / UTM 22S); pipeline default: ESRI:102033
-  target_resolution: 30             # CRS units (metres); null: derived from the source DEM by GDAL and recorded in the summary
-  dem_resampling: "bilinear"          # near | bilinear | cubic | cubic_spline | lanczos (continuous elevation only)
-  buffer_distance: 10                  # context buffer around the pilot area, in the processing CRS
-  buffer_units: "meters"              # "meters" or "cells"
+  crs: "ESRI:102033"                  # the DEM (UTM 20S) is reprojected once to the processing CRS
+  target_resolution: 30.0             # CRS units (metres); null: derived from the source DEM by GDAL and recorded
+  dem_resampling: "bilinear"
+  buffer_distance: 300
+  buffer_units: "meters"
   conditioning:
-    method: "breach"       # "breach" | "fill" | "breach_least_cost" (BreachDepressionsLeastCost)
-    #breach_least_cost:                # required for breach_least_cost; illustrative values -- NOT calibrated
-      #max_distance_cells: 100         # --dist: maximum length of a breach path, in cells (required, no default)
-      #max_cost: null                  # --max_cost: maximum breach cost; null = tool default (unbounded)
-      #minimize_distance: true         # --min_dist: prefer shorter breach channels
-      #flat_increment: null            # --flat_increment: null = tool default
-    #fill_remaining: false             # true: after the breach, fill the depressions that are left
-                                      # (second step: FillDepressionsWangAndLiu --fix_flats)
+    method: "breach_least_cost"
+    breach_least_cost:
+      max_distance_cells: 30
+      max_cost: null
+      minimize_distance: true
+      flat_increment: null
+    fill_remaining: true
   flow:
-    algorithm: "d8"                   # only D8 is supported
+    algorithm: "d8"
   drainage:
-    threshold_type: "area_km2"        # "cells" or "area_km2"
-    threshold_value: 5000            # minimum contributing cells or km2 to define drainage
-  hand:                               # required when "hand" is in indices
-    threshold: 1600                 # same vertical unit as the DEM
-  rem:                                # required when "rem" is in indices: DEM minus an IDW surface per stream-link basin
-    sampling_interval_pixels: 10      # one drainage sample per 10x10-pixel block and basin (1 = every drainage pixel)
-    idw_power: 2.0                    # IDW exponent; all samples of a basin take part, no search radius
+    threshold_type: "cells"
+    threshold_value: 300
+  hand:
+    threshold: 3
+  rem:
+    sampling_interval_pixels: 5
+    idw_power: 2.0
 
 outputs:
-  # HAND products are written to <directory>/hand and REM products to <directory>/rem (created automatically).
-  directory: "outputs"
-  intermediates: "intermediate"
+  directory: "data/output/example"   # the folders hand/ and rem/ are created inside it automatically
+  intermediates: "intermediate"       # shared intermediates and the intermediates of the indices (they back the resume)
 
 execution:
-  overwrite: true                  # true: start from scratch (excludes resume)
-  resume: false                     # true: reuse up-to-date stages of a previous run
-  verbose: true
-  # whitebox_version: "2.0.0"       # require exactly this WhiteboxTools version
-  # whitebox_executable: "/path/to/whitebox_tools"   # optional; auto-detected otherwise
+  overwrite: true
+  resume: false
+  verbose: false

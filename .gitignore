@@ -1,18 +1,24 @@
+# Python
 __pycache__/
 *.py[cod]
-.pytest_cache/
 *.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Local environments and IDE files
 .venv/
-.env
-.DS_Store
+venv/
+.idea/
+.vscode/
 
-# Generated geospatial products
-/data/input/*
-/outputs/
-!/data/input/.gitkeep
-
-# WhiteboxTools local binaries/cache
-whitebox_tools/
-
-# Written by WhiteboxTools in the working directory
+# WhiteboxTools writes its settings next to the working directory
 settings.json
+
+# Data and products (never commit rasters, local inputs or run outputs)
+data/input/
+data/output/
+outputs/
+*.tif
+*.tiff
+*.npz
+!docs/example_output/**/*.tif

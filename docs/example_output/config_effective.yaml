@@ -1,0 +1,42 @@
+project:
+  name: example
+indices:
+- hand
+- rem
+inputs:
+  dem: /home/claude/new/data/input/dem.tif
+  pilot_area: /home/claude/new/data/input/pilot_area.gpkg
+  pilot_layer: null
+  vertical_units: meters
+processing:
+  crs: ESRI:102033
+  target_resolution: 30.0
+  dem_resampling: bilinear
+  buffer_distance: 300.0
+  buffer_units: meters
+  conditioning:
+    method: breach_least_cost
+    breach_least_cost:
+      max_distance_cells: 30
+      max_cost: null
+      minimize_distance: true
+      flat_increment: null
+    fill_remaining: true
+  flow:
+    algorithm: d8
+  drainage:
+    threshold_type: cells
+    threshold_value: 300.0
+  hand:
+    threshold: 3.0
+  rem:
+    sampling_interval_pixels: 5
+    idw_power: 2.0
+outputs:
+  directory: /home/claude/new/data/output/example
+  intermediates: intermediate
+execution:
+  overwrite: true
+  resume: false
+  verbose: false
+  whitebox_executable: null

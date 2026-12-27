@@ -1,0 +1,65 @@
+2026-12-26 01:19:13,843 | INFO    | === example | run 20261226T011913Z-cd50c0 | indices: hand, rem ===
+2026-12-26 01:19:13,861 | INFO    | Using WhiteboxTools v2.0.0 by Dr. John B. Lindsay (c) 2017-2021
+2026-12-26 01:19:13,861 | INFO    | Spatial preparation: input validation, processing CRS and master grid
+2026-12-26 01:19:13,936 | INFO    | Reprojecting pilot area from EPSG:32720 to the processing CRS (South_America_Albers_Equal_Area_Conic).
+2026-12-26 01:19:14,293 | INFO    | Processing CRS: South_America_Albers_Equal_Area_Conic (ESRI:102033, metre); master grid 200 x 147 cells at 30 x 30 metre.
+2026-12-26 01:19:14,294 | INFO    | Drainage threshold: cells 300 -> 300 contributing cells (0.2700 km2)
+2026-12-26 01:19:14,295 | INFO    | Index 'hand': computing
+2026-12-26 01:19:14,295 | INFO    | Stage 'DEM reprojection to the processing grid': started.
+2026-12-26 01:19:14,337 | INFO    | Reprojecting the DEM to South_America_Albers_Equal_Area_Conic at 30 x 30 (bilinear resampling, nearest-neighbour validity footprint).
+2026-12-26 01:19:14,338 | WARNING | The DEM was reprojected/resampled ('bilinear') to the processing grid; elevation values change and so may all hydrological results compared with runs in the original CRS.
+2026-12-26 01:19:14,368 | INFO    | DEM statistics before -> after: valid cells 30992 -> 29400; min 30.272 -> 30.294; max 72.152 -> 71.535; mean 43.870 -> 43.330.
+2026-12-26 01:19:14,368 | INFO    | Stage 'DEM reprojection to the processing grid': finished in 0:00:00.
+2026-12-26 01:19:14,368 | INFO    | Stage 'hydrological conditioning (breach_least_cost)': started.
+2026-12-26 01:19:14,382 | INFO    | Conditioning step 1/2 with WhiteboxTools BreachDepressionsLeastCost (method='breach_least_cost', flags: --dist=30 --min_dist).
+2026-12-26 01:19:14,391 | INFO    | BreachDepressionsLeastCost finished in 0:00:00.
+2026-12-26 01:19:14,406 | INFO    | BreachDepressionsLeastCost output rewritten with GDAL as conditioning_step1.tif in 0:00:00.
+2026-12-26 01:19:14,445 | INFO    |   step 1 (BreachDepressionsLeastCost): 686 cells modified, max decrease 0.254, max increase 0.029.
+2026-12-26 01:19:14,445 | INFO    | Conditioning step 2/2 with WhiteboxTools FillDepressionsWangAndLiu (method='breach_least_cost', flags: --fix_flats).
+2026-12-26 01:19:14,465 | INFO    | FillDepressionsWangAndLiu finished in 0:00:00.
+2026-12-26 01:19:14,481 | INFO    | FillDepressionsWangAndLiu output rewritten with GDAL as conditioned_dem.tif in 0:00:00.
+2026-12-26 01:19:14,519 | INFO    |   step 2 (FillDepressionsWangAndLiu): 145 cells modified, max decrease 0.000, max increase 0.143.
+2026-12-26 01:19:14,545 | INFO    | Conditioning modified 803 cells (2.731%); max decrease 0.254, max increase 0.155 (DEM vertical units).
+2026-12-26 01:19:14,545 | INFO    | Cells lowered: 455; decrease p50 ~0.020, p95 ~0.141, p99 ~0.224; lowered by more than 1: 0, 5: 0, 10: 0, 25: 0, 50: 0.
+2026-12-26 01:19:14,546 | INFO    | Stage 'hydrological conditioning (breach_least_cost)': finished in 0:00:00.
+2026-12-26 01:19:14,546 | INFO    | Stage 'D8 flow direction': started.
+2026-12-26 01:19:14,553 | INFO    | D8Pointer finished in 0:00:00.
+2026-12-26 01:19:14,567 | INFO    | D8Pointer output rewritten with GDAL as flow_direction.tif in 0:00:00.
+2026-12-26 01:19:14,604 | INFO    | Flow direction: 29400 valid cells, 5 without a downstream neighbour (edges/outlets/unresolved flats).
+2026-12-26 01:19:14,605 | INFO    | Stage 'D8 flow direction': finished in 0:00:00.
+2026-12-26 01:19:14,605 | INFO    | Stage 'D8 flow accumulation': started.
+2026-12-26 01:19:14,614 | INFO    | D8FlowAccumulation finished in 0:00:00.
+2026-12-26 01:19:14,629 | INFO    | D8FlowAccumulation output rewritten with GDAL as flow_accumulation.tif in 0:00:00.
+2026-12-26 01:19:14,667 | INFO    | Stage 'D8 flow accumulation': finished in 0:00:00.
+2026-12-26 01:19:14,667 | INFO    | Stage 'drainage network': started.
+2026-12-26 01:19:14,673 | INFO    | ExtractStreams finished in 0:00:00.
+2026-12-26 01:19:14,740 | INFO    | Drainage: 593 cells (2.02% of the processing area), ~19.2 km.
+2026-12-26 01:19:14,741 | INFO    | Stage 'drainage network': finished in 0:00:00.
+2026-12-26 01:19:14,741 | INFO    | Stage 'HAND': started.
+2026-12-26 01:19:14,760 | INFO    | ElevationAboveStream finished in 0:00:00.
+2026-12-26 01:19:14,777 | INFO    | ElevationAboveStream output rewritten with GDAL as hand.tif in 0:00:00.
+2026-12-26 01:19:14,828 | WARNING | 171 valid DEM cell(s) (0.58%) have no associated drainage cell (their flow path leaves the extent or ends without reaching drainage); HAND is nodata there and they stay nodata in the final map.
+2026-12-26 01:19:14,845 | INFO    | HAND: min 0.000, median 9.564, max 39.735 (DEM vertical units) over 29229 cells.
+2026-12-26 01:19:14,846 | INFO    | Stage 'HAND': finished in 0:00:00.
+2026-12-26 01:19:14,846 | INFO    | Stage 'potential-floodplain mask': started.
+2026-12-26 01:19:14,861 | INFO    | Potential floodplain: 7797 cells (7.017 km2) of 21618 valid cells in the pilot area.
+2026-12-26 01:19:14,862 | INFO    | Stage 'potential-floodplain mask': finished in 0:00:00.
+2026-12-26 01:19:14,862 | INFO    | Index 'rem': computing
+2026-12-26 01:19:14,862 | INFO    | Stage 'stream-link basin delineation (WhiteboxTools Subbasins)': started.
+2026-12-26 01:19:14,884 | INFO    | Subbasins finished in 0:00:00.
+2026-12-26 01:19:14,899 | INFO    | Subbasins output rewritten with GDAL as basins.tif in 0:00:00.
+2026-12-26 01:19:14,952 | INFO    | Subbasins: 47 units (one per stream link); cells per unit min 2 / median 458 / max 2539 (8.7% of the drained cells in the largest); 3 with < 10 cells; 171 cell(s) (0.58%) drain to no stream and have no unit.
+2026-12-26 01:19:14,953 | INFO    | Stage 'stream-link basin delineation (WhiteboxTools Subbasins)': finished in 0:00:00.
+2026-12-26 01:19:14,953 | INFO    | Stage 'REM drainage sampling': started.
+2026-12-26 01:19:14,992 | INFO    | REM samples: 169 from 593 candidate drainage cells (interval 5 px); 47 basin(s) with samples (per basin: min 1 / median 2 / max 13).
+2026-12-26 01:19:14,994 | INFO    | Stage 'REM drainage sampling': finished in 0:00:00.
+2026-12-26 01:19:14,994 | INFO    | Stage 'REM IDW surface (per basin)': started.
+2026-12-26 01:19:15,041 | INFO    | IDW surface: 29229 cells in 47 basin(s) interpolated in 0.0 s (1.75e+05 cell-sample evaluations, 5.23e+06/s); 0 cell(s) in 0 basin(s) without samples.
+2026-12-26 01:19:15,042 | INFO    | Stage 'REM IDW surface (per basin)': finished in 0:00:00.
+2026-12-26 01:19:15,042 | INFO    | Stage 'REM (DEM - IDW surface)': started.
+2026-12-26 01:19:15,101 | INFO    | 171 valid DEM cell(s) have no surface value (basins without samples) and are NoData in the REM.
+2026-12-26 01:19:15,101 | INFO    | REM: 612 cell(s) (2.09%) are negative (DEM below the interpolated drainage surface); preserved.
+2026-12-26 01:19:15,101 | INFO    | REM: min -0.226, median 9.561, max 39.761 over 29229 cells.
+2026-12-26 01:19:15,102 | INFO    | Stage 'REM (DEM - IDW surface)': finished in 0:00:00.
+2026-12-26 01:19:15,255 | INFO    | Product validation passed for: hand, rem.
+2026-12-26 01:19:15,260 | INFO    | Done in 0:00:01. Summary: /home/claude/new/data/output/example/processing_summary.json

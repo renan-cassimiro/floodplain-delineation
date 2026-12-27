@@ -1,55 +1,49 @@
-# Example configuration (illustrative values only -- NOT calibrated for any basin).
-# Relative paths are resolved against the project root.
+# Amazon basin configuration (Xingu pilot area). Illustrative scientific values -- NOT calibrated.
+# Relative paths are taken from the PROJECT ROOT (the directory that contains src/, scripts/ and config/),
+# so '../../grupos/...' below is relative to the repository, not to the directory you run the script from.
+
 project:
   name: "potential_floodplain_delineation"
 
-# Indices to compute: hand, rem or both.
-indices:
-  - hand
-  - rem
+indices: [hand, rem]                  # any non-empty subset of [hand, rem]
 
 inputs:
-  dem: "../../grupos/inpa/abiotic_data/amazon_basin/uhe2025/processed/fathomdem/amazon_basin_buffered_0_3_degrees_fathomdem_cog/amazon_basin_buffered_0_3_degrees_fathomdem_cog.tif"                 # single-band elevation raster with CRS and nodata
-  pilot_area: "data/input/bacia_rio_xingu.gpkg" # polygon layer(s); multiple polygons are dissolved
-  pilot_layer: null                   # optional GPKG layer name
-  vertical_units: "meters"            # vertical unit of the DEM (documentation + HAND threshold unit)
+  dem: "../../grupos/inpa/abiotic_data/amazon_basin/uhe2025/processed/fathomdem/amazon_basin_buffered_0_3_degrees_fathomdem_cog/amazon_basin_buffered_0_3_degrees_fathomdem_cog.tif"
+  pilot_area: "data/input/bacia_rio_xingu.gpkg"   # polygon layer(s); multiple polygons are dissolved
+  pilot_layer: null                               # optional GPKG layer name
+  vertical_units: "meters"
 
 processing:
-  # All hydrological processing and the REM run on ONE grid in a projected CRS. The input DEM is reprojected
-  # once (stage 0) -- unless it already is in this CRS at the requested resolution, then it is only cropped.
   crs: "ESRI:102033"                  # South America Albers Equal Area Conic (ESRI authority, NOT an EPSG code); default
-  target_resolution: null             # CRS units (metres); null: derived from the source DEM by GDAL and recorded in the summary
-  dem_resampling: "bilinear"          # near | bilinear | cubic | cubic_spline | lanczos (continuous elevation only)
-  buffer_distance: 0                  # context buffer around the pilot area, in the processing CRS
-  buffer_units: "meters"              # "meters" or "cells"
+  target_resolution: null             # CRS units (metres); null: derived from the source DEM by GDAL and recorded
+  dem_resampling: "bilinear"          # near | bilinear | cubic | cubic_spline | lanczos
+  buffer_distance: 0
+  buffer_units: "meters"
   conditioning:
-    method: "breach_least_cost"       # "breach" | "fill" | "breach_least_cost" (BreachDepressionsLeastCost)
-    breach_least_cost:                # required for breach_least_cost; illustrative values -- NOT calibrated
-      max_distance_cells: 100         # --dist: maximum length of a breach path, in cells (required, no default)
-      max_cost: null                  # --max_cost: maximum breach cost; null = tool default (unbounded)
-      minimize_distance: true         # --min_dist: prefer shorter breach channels
-      flat_increment: null            # --flat_increment: null = tool default
-    fill_remaining: false             # true: after the breach, fill the depressions that are left
-                                      # (second step: FillDepressionsWangAndLiu --fix_flats)
+    method: "breach_least_cost"       # breach | fill | breach_least_cost
+    breach_least_cost:                # illustrative values -- NOT calibrated
+      max_distance_cells: 100         # --dist: longest breach path, in cells (required, no default)
+      max_cost: null
+      minimize_distance: true
+      flat_increment: null
+    fill_remaining: false             # true: after the breach, fill what is left (FillDepressionsWangAndLiu --fix_flats)
   flow:
-    algorithm: "d8"                   # only D8 is supported
+    algorithm: "d8"
   drainage:
-    threshold_type: "area_km2"        # "cells" or "area_km2"
-    threshold_value: 20000            # minimum contributing cells or km2 to define drainage
-  hand:                               # required when "hand" is in indices
-    threshold: 16                 # same vertical unit as the DEM
-  rem:                                # required when "rem" is in indices: DEM minus an IDW surface per stream-link basin
-    sampling_interval_pixels: 10      # one drainage sample per 10x10-pixel block and basin (1 = every drainage pixel)
-    idw_power: 2.0                    # IDW exponent; all samples of a basin take part, no search radius
+    threshold_type: "area_km2"
+    threshold_value: 20000
+  hand:
+    threshold: 16                     # same vertical unit as the DEM
+  rem:
+    sampling_interval_pixels: 10      # one drainage sample per 10x10-pixel block and basin
+    idw_power: 2.0
 
 outputs:
-  # HAND products are written to <directory>/hand and REM products to <directory>/rem (created automatically).
-  directory: "outputs"
+  directory: "outputs"                # hand/ and rem/ are created inside it automatically
   intermediates: "intermediate"
 
 execution:
-  overwrite: false                  # true: start from scratch (excludes resume)
-  resume: false                     # true: reuse up-to-date stages of a previous run
+  overwrite: false
+  resume: false                       # true: reuse the up-to-date stages of a previous run in the same directory
   verbose: true
-  # whitebox_version: "2.0.0"       # require exactly this WhiteboxTools version
-  # whitebox_executable: "/path/to/whitebox_tools"   # optional; auto-detected otherwise
+  # whitebox_executable: "/path/to/whitebox_tools"   # optional; otherwise WBT_EXE, the 'whitebox' package or PATH

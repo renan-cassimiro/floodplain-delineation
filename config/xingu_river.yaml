@@ -1,0 +1,45 @@
+# Example configuration for the small SYNTHETIC data set (artificial valley, 240 x 300 cells at 30 m, UTM 20S).
+# It only exercises the workflow: the results say nothing about any real floodplain, and the parameter values are
+# illustrative, NOT calibrated. Relative paths are taken from the PROJECT ROOT.
+#   python scripts/make_synthetic_example.py          # writes data/input/dem.tif and data/input/pilot_area.gpkg
+#   python scripts/run_pipeline.py config/example.yaml
+project:
+  name: "example"
+
+# Indices to compute: any non-empty subset of [hand, rem]. processing.hand / processing.rem are required for a selected
+# index and rejected for an index that is not selected.
+indices: [hand, rem]
+
+inputs:
+  dem: "data/input/xingu_river/xingu_river_fathomdem_30m_reprojetado.tif"
+  pilot_area: "data/input/xingu_river/xingu_river_study_area_bounding_box.gpkg"
+  pilot_layer: null
+  vertical_units: "meters"
+
+processing:
+  crs: "ESRI:102033"                  # the DEM (UTM 20S) is reprojected once to the processing CRS
+  target_resolution: 30.0             # CRS units (metres); null: derived from the source DEM by GDAL and recorded
+  dem_resampling: "bilinear"
+  buffer_distance: 300
+  buffer_units: "meters"
+  conditioning:
+    method: "breach"
+  flow:
+    algorithm: "d8"
+  drainage:
+    threshold_type: "cells"
+    threshold_value: 100
+  hand:
+    threshold: 2
+  rem:
+    sampling_interval_pixels: 5
+    idw_power: 2.0
+
+outputs:
+  directory: "data/output/xingu_river"   # the folders hand/ and rem/ are created inside it automatically
+  intermediates: "intermediate"       # shared intermediates and the intermediates of the indices (they back the resume)
+
+execution:
+  overwrite: true
+  resume: false
+  verbose: false

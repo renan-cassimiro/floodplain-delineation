@@ -1,0 +1,696 @@
+{
+  "run": {
+    "id": "20261226T011913Z-cd50c0",
+    "started_utc": "2026-12-26T01:19:13.837373+00:00",
+    "status": "success",
+    "resumed": false,
+    "finished_utc": "2026-12-26T01:19:15.256326+00:00",
+    "duration_seconds": 1.42
+  },
+  "pipeline": {
+    "name": "floodplain_delineation",
+    "version": "0.4.0",
+    "git": {
+      "commit": null,
+      "dirty": null,
+      "note": "not a git repository or no commit yet"
+    }
+  },
+  "indices": [
+    "hand",
+    "rem"
+  ],
+  "configuration": {
+    "source_file": "/home/claude/new/config/example.yaml",
+    "source_sha256": "d29f7e133f09872a939eecfdbf086f05b8efcef589542f7404501a674abc9ccb",
+    "effective_copy": "/home/claude/new/data/output/example/config_effective.yaml",
+    "effective": {
+      "project": {
+        "name": "example"
+      },
+      "indices": [
+        "hand",
+        "rem"
+      ],
+      "inputs": {
+        "dem": "/home/claude/new/data/input/dem.tif",
+        "pilot_area": "/home/claude/new/data/input/pilot_area.gpkg",
+        "pilot_layer": null,
+        "vertical_units": "meters"
+      },
+      "processing": {
+        "crs": "ESRI:102033",
+        "target_resolution": 30.0,
+        "dem_resampling": "bilinear",
+        "buffer_distance": 300.0,
+        "buffer_units": "meters",
+        "conditioning": {
+          "method": "breach_least_cost",
+          "breach_least_cost": {
+            "max_distance_cells": 30,
+            "max_cost": null,
+            "minimize_distance": true,
+            "flat_increment": null
+          },
+          "fill_remaining": true
+        },
+        "flow": {
+          "algorithm": "d8"
+        },
+        "drainage": {
+          "threshold_type": "cells",
+          "threshold_value": 300.0
+        },
+        "hand": {
+          "threshold": 3.0
+        },
+        "rem": {
+          "sampling_interval_pixels": 5,
+          "idw_power": 2.0
+        }
+      },
+      "outputs": {
+        "directory": "/home/claude/new/data/output/example",
+        "intermediates": "intermediate"
+      },
+      "execution": {
+        "overwrite": true,
+        "resume": false,
+        "verbose": false,
+        "whitebox_executable": null
+      }
+    }
+  },
+  "inputs": {
+    "dem": "/home/claude/new/data/input/dem.tif",
+    "pilot_area": "/home/claude/new/data/input/pilot_area.gpkg"
+  },
+  "stages": {
+    "dem_reprojection": {
+      "path": "/home/claude/new/data/output/example/intermediate/dem_processing_crs.tif",
+      "shape": [
+        147,
+        200
+      ],
+      "grid": {
+        "crs": "ESRI:102033",
+        "width": 200,
+        "height": 147,
+        "cells": 29400,
+        "resolution": [
+          30.0,
+          30.0
+        ],
+        "transform": [
+          30.0,
+          0.0,
+          -322170.0,
+          0.0,
+          -30.0,
+          2651130.0
+        ],
+        "bounds": [
+          -322170.0,
+          2646720.0,
+          -316170.0,
+          2651130.0
+        ],
+        "identical_to_source_grid": false
+      },
+      "resampling": "bilinear",
+      "validity_rule": "output cell valid only if the interpolated value is valid and the nearest source cell is valid",
+      "valid_cells": 29400,
+      "nodata_cells": 0,
+      "nodata_value": -9999.0,
+      "dtype": "float32",
+      "statistics_after": {
+        "valid_cells": 29400,
+        "min": 30.29380226135254,
+        "max": 71.5347900390625,
+        "mean": 43.32968738698635
+      },
+      "statistics_before_over_source_window": {
+        "valid_cells": 30992,
+        "min": 30.27231788635254,
+        "max": 72.15223693847656,
+        "mean": 43.869587405846794,
+        "nonfinite_cells": 0,
+        "first_nonfinite_row_col": null
+      },
+      "pilot_cells": 21618,
+      "pilot_valid_cells": 21618,
+      "gdal_version": "3.12.2",
+      "warp_settings": {
+        "stripe_rows": 1024,
+        "max_stripe_cells": 134217728,
+        "mem_limit_mb": 1024,
+        "stripe_rows_used": 1024
+      },
+      "elevation_changed_by_resampling": true,
+      "pilot_signature": {
+        "path": "/home/claude/new/data/input/pilot_area.gpkg",
+        "size": 98304,
+        "mtime_ns": 1798247953415499667,
+        "layer": null
+      }
+    },
+    "drainage": {
+      "threshold": {
+        "type": "cells",
+        "configured_value": 300.0,
+        "effective_cells": 300,
+        "cell_area_km2": 0.0009,
+        "effective_area_km2": 0.27,
+        "rule": "drainage cell if contributing cells >= effective_cells"
+      },
+      "diagnostics": {
+        "drainage_cells": 593,
+        "valid_cells": 29400,
+        "percent_of_processing_area": 2.0170068027210886,
+        "approx_length_km": 19.21602163828553,
+        "length_method": "sum of D8 downstream step lengths (cell centre to cell centre) over drainage cells"
+      }
+    },
+    "hand": {
+      "units": "vertical units of the DEM",
+      "valid_cells": 29229,
+      "cells_without_drainage_association": 171,
+      "negative_cells": 0,
+      "min": 0.0,
+      "max": 39.735090255737305,
+      "mean": 11.647038811795891,
+      "std": 10.507073772448248,
+      "p05": 0.04358036330821298,
+      "p25": 1.2320361422419548,
+      "median": 9.564037549104691,
+      "p75": 19.625707434799672,
+      "p95": 31.2788868905077,
+      "percentile_method": "histogram with 100000 bins (bin width 0.000397351)",
+      "association": "nearest downslope drainage cell along the D8 flow path (ElevationAboveStream)"
+    },
+    "potential_floodplain": {
+      "hand_threshold": 3.0,
+      "hand_threshold_units": "meters",
+      "path": "/home/claude/new/data/output/example/hand/potential_floodplain.tif",
+      "shape": [
+        127,
+        180
+      ],
+      "dtype": "uint8",
+      "nodata": 255,
+      "floodplain_cells": 7797,
+      "non_floodplain_cells": 13821,
+      "nodata_cells_in_extent": 1242,
+      "floodplain_fraction_of_valid": 0.3606716625034693,
+      "floodplain_area_km2": 7.0173,
+      "area_note": "cell-count x nominal cell area"
+    },
+    "basins": {
+      "tool": "Subbasins",
+      "flags_passed": [
+        "--d8_pntr",
+        "--streams"
+      ],
+      "inputs": "flow_direction (D8 pointer of the conditioned DEM) and drainage_network (as an int32 raster, NoData -9999)",
+      "semantics": "WhiteboxTools 'Subbasins' (help of the installed version: 'identifies the catchments, or sub-basin, draining to each link in a stream network'; inputs: D8 pointer + streams raster). Behaviour verified on synthetic data with the installed version: one unit per stream link (stream segment between confluences/heads, derived from the pipeline's drainage network); every cell that drains to the network belongs to exactly ONE unit, units are not nested; the drainage cells of a link carry its ID; IDs are positive integers but NOT contiguous; cells whose D8 path leaves the extent without reaching the network have no ID (NoData). No outlet points are needed or invented. The units are as fine or as coarse as the drainage threshold makes the network (a large area threshold gives few, large units).",
+      "dtype": "int32",
+      "nodata": -9999.0,
+      "cells_with_id": 29229,
+      "cells_without_id": 171,
+      "cells_without_id_fraction": 0.005816326530612245,
+      "cells_without_id_meaning": "valid DEM cells whose D8 path does not reach the drainage network inside the extent",
+      "basins": 47,
+      "largest_id": 48,
+      "ids_contiguous": false,
+      "basin_cells_min": 2,
+      "basin_cells_median": 458.0,
+      "basin_cells_p95": 2247.199999999998,
+      "basin_cells_max": 2539,
+      "largest_basin_fraction": 0.08686578398166205,
+      "basins_smaller_than_10_cells": 3,
+      "basins_without_drainage_cells": 0,
+      "drainage_cells_per_basin_min": 1,
+      "drainage_cells_per_basin_median": 6.0,
+      "drainage_cells_per_basin_max": 54,
+      "depends_on": "conditioned DEM, D8 pointer, drainage network (threshold), extent and buffer of the processing area"
+    },
+    "rem_samples": {
+      "method": "block_nearest_centre_per_basin_v1",
+      "rule": "grid tiled in 5x5-pixel blocks anchored at row 0/column 0; for each block and basin the valid drainage cell (valid reference-DEM elevation, valid basin ID) nearest to the block centre is kept; ties go to the smaller row, then the smaller column",
+      "interval_pixels": 5,
+      "candidate_drainage_cells": 593,
+      "samples": 169,
+      "basins_intersecting_network": 47,
+      "basins_with_samples": 47,
+      "samples_per_basin_min": 1,
+      "samples_per_basin_median": 2.0,
+      "samples_per_basin_max": 13
+    },
+    "rem_surface": {
+      "method": "idw_all_basin_samples_euclidean_v1",
+      "equation": "Z(x) = sum(w_i z_i) / sum(w_i), w_i = 1 / d(x, x_i)^p, euclidean d in processing-CRS units",
+      "idw_power": 2.0,
+      "samples_used": "all samples of the basin (no search radius, neighbour limit or truncation)",
+      "target_cells": 29229,
+      "interpolated_cells": 29229,
+      "basins_interpolated": 47,
+      "basins_without_samples": 0,
+      "cells_in_basins_without_samples": 0,
+      "policy_basin_without_samples": "NoData in surface and REM; counted in the summary",
+      "pair_budget_per_chunk": 4000000,
+      "pair_evaluations": 174950,
+      "pair_evaluations_per_second": 5226112,
+      "cost_note": "cost = sum over basins of (cells in the basin x samples in the basin); measured, not extrapolated",
+      "seconds": 0.03,
+      "dtype": "float32",
+      "nodata": -9999.0
+    },
+    "rem": {
+      "method": "dem_minus_idw_surface_v1",
+      "formula": "REM = DEM_reference - Z_drainage_IDW_basin",
+      "reference_dem": "unconditioned DEM on the master grid (dem_processing_crs.tif)",
+      "units": "vertical units of the DEM",
+      "valid_cells": 29229,
+      "cells_nodata_because_no_surface": 171,
+      "negative_cells": 612,
+      "negative_fraction": 0.020938109411885456,
+      "min": -0.22607421875,
+      "max": 39.760793685913086,
+      "mean": 11.636103641452976,
+      "std": 10.517979018365525,
+      "p05": 0.025939017532348674,
+      "p25": 1.2139861840566,
+      "median": 9.560711700916292,
+      "p75": 19.61940832233429,
+      "p95": 31.237939344889327,
+      "percentile_method": "histogram with 100000 bins (bin width 0.000399869)",
+      "dtype": "float32",
+      "nodata": -9999.0,
+      "note": "computed from the stored float32 surface; not thresholded, clipped or classified"
+    },
+    "conditioning": {
+      "method": "breach_least_cost",
+      "tool": "BreachDepressionsLeastCost + FillDepressionsWangAndLiu",
+      "flags": [
+        "--fix_flats"
+      ],
+      "valid_cells": 29400,
+      "cells_modified": 803,
+      "fraction_modified": 0.027312925170068027,
+      "max_elevation_decrease": 0.25396728515625,
+      "max_elevation_increase": 0.15466690065625954,
+      "cells_lowered": 455,
+      "decrease_percentiles_approx": {
+        "p50": 0.0199526231496888,
+        "p95": 0.1412537544622754,
+        "p99": 0.223872113856834,
+        "note": "among lowered cells; log-binned (<=12% relative resolution), DEM vertical units"
+      },
+      "cells_lowered_more_than": {
+        "1": 0,
+        "5": 0,
+        "10": 0,
+        "25": 0,
+        "50": 0
+      },
+      "output_dtype": "float64",
+      "tools": [
+        "BreachDepressionsLeastCost",
+        "FillDepressionsWangAndLiu"
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "tool": "BreachDepressionsLeastCost",
+          "flags": [
+            "--dist=30",
+            "--min_dist"
+          ],
+          "cells_modified": 686,
+          "max_elevation_decrease": 0.25396728515625,
+          "max_elevation_increase": 0.029270172119140625
+        },
+        {
+          "step": 2,
+          "tool": "FillDepressionsWangAndLiu",
+          "flags": [
+            "--fix_flats"
+          ],
+          "cells_modified": 145,
+          "max_elevation_decrease": 0.0,
+          "max_elevation_increase": 0.14345169069532204
+        }
+      ]
+    },
+    "flow_routing": {
+      "algorithm": "d8",
+      "direction": {
+        "tool": "D8Pointer",
+        "scheme": "WhiteboxTools default (non-ESRI)",
+        "cells_without_direction": 5
+      },
+      "accumulation": {
+        "tool": "D8FlowAccumulation",
+        "out_type": "cells",
+        "max_accumulation_cells": 24712.0
+      }
+    }
+  },
+  "spatial": {
+    "source_dem_crs": "EPSG:32720",
+    "source_dem_resolution_crs_units": [
+      30.0,
+      30.0
+    ],
+    "processing_crs": {
+      "configured": "ESRI:102033",
+      "name": "South_America_Albers_Equal_Area_Conic",
+      "authority_code": "ESRI:102033",
+      "type": "Projected CRS",
+      "horizontal_units": "metre",
+      "metres_per_unit": 1.0,
+      "proj_version": "9.8.1"
+    },
+    "master_grid": {
+      "crs": "ESRI:102033",
+      "width": 200,
+      "height": 147,
+      "cells": 29400,
+      "resolution": [
+        30.0,
+        30.0
+      ],
+      "transform": [
+        30.0,
+        0.0,
+        -322170.0,
+        0.0,
+        -30.0,
+        2651130.0
+      ],
+      "bounds": [
+        -322170.0,
+        2646720.0,
+        -316170.0,
+        2651130.0
+      ],
+      "identical_to_source_grid": false
+    },
+    "resolution": {
+      "target_resolution_crs_units": [
+        30.0,
+        30.0
+      ],
+      "source": "configured (processing.target_resolution)",
+      "source_cell_size_m_approx": 30.0,
+      "target_cell_size_m": 30.0,
+      "target_to_source_cell_size_ratio": 1.0,
+      "grid_alignment": "lattice anchored at the CRS origin (multiples of the resolution)"
+    },
+    "dem_resampling": "bilinear",
+    "pilot_source_crs": "EPSG:32720",
+    "reprojection_note": "The DEM and the pilot geometry are brought to the processing CRS/grid before any hydrological operation. The source DEM file is never modified. Reprojection/resampling changes elevation values and can change hydrological results compared with runs in the original CRS.",
+    "cell_size_m": [
+      30.0,
+      30.0
+    ],
+    "cell_area_km2": 0.0009,
+    "vertical_units": "meters",
+    "dem_nodata": -9999.0,
+    "dem_dtype": "float32",
+    "pilot_features": 1,
+    "pilot_coverage_by_dem": 1.0,
+    "processing_extent_bounds": [
+      -322170.0,
+      2646720.0,
+      -316170.0,
+      2651130.0
+    ],
+    "requested_extent_bounds": [
+      -322163.1545107743,
+      2646746.5156435347,
+      -316190.46229574824,
+      2651119.5697989925
+    ],
+    "source_window": null,
+    "buffer": {
+      "requested_distance": 300.0,
+      "units": "meters",
+      "method": "processing_crs",
+      "distance_in_crs_units": 300.0,
+      "buffer_crs": "ESRI:102033",
+      "note": "A buffer cannot guarantee correct upstream hydrology if the DEM does not extend sufficiently beyond the area of interest."
+    },
+    "buffer_truncated_sides": []
+  },
+  "product_validation": {
+    "hand": {
+      "hand": {
+        "shape": [
+          147,
+          200
+        ],
+        "dtype": "float64",
+        "nodata": -9999.0,
+        "col_offset": 0,
+        "row_offset": 0
+      },
+      "potential_floodplain": {
+        "shape": [
+          127,
+          180
+        ],
+        "dtype": "uint8",
+        "nodata": 255.0,
+        "col_offset": 10,
+        "row_offset": 10,
+        "cells_floodplain": 7797,
+        "cells_non_floodplain": 13821,
+        "cells_nodata": 1242
+      }
+    },
+    "rem": {
+      "rem_drainage_surface": {
+        "shape": [
+          147,
+          200
+        ],
+        "dtype": "float32",
+        "nodata": -9999.0,
+        "col_offset": 0,
+        "row_offset": 0
+      },
+      "rem": {
+        "shape": [
+          147,
+          200
+        ],
+        "dtype": "float32",
+        "nodata": -9999.0,
+        "col_offset": 0,
+        "row_offset": 0,
+        "valid_cells": 29229,
+        "negative_cells": 612
+      }
+    }
+  },
+  "software_versions": {
+    "python": "3.12.3",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+    "numpy": "2.5.4",
+    "rasterio": "1.5.2",
+    "gdal": "3.12.2",
+    "proj": "9.8.1",
+    "geopandas": "1.2.1",
+    "shapely": "2.2.0",
+    "pyproj": "3.8.0",
+    "pyyaml": "6.0.3",
+    "whitebox_python_package": "2.3.6",
+    "whitebox_tools_executable": "WhiteboxTools v2.0.0 by Dr. John B. Lindsay (c) 2017-2021"
+  },
+  "whitebox_calls": [
+    {
+      "tool": "BreachDepressionsLeastCost",
+      "flags": [
+        "--dem=/home/claude/new/data/output/example/intermediate/dem_processing_crs.tif",
+        "--dist=30",
+        "--min_dist",
+        "--output=/home/claude/new/data/output/example/intermediate/.wbt_tmp/conditioning_step1.wbt_raw.tif"
+      ],
+      "returncode": 0,
+      "seconds": 0.01
+    },
+    {
+      "tool": "FillDepressionsWangAndLiu",
+      "flags": [
+        "--dem=/home/claude/new/data/output/example/intermediate/.wbt_tmp/conditioning_step1.tif",
+        "--fix_flats",
+        "--output=/home/claude/new/data/output/example/intermediate/.wbt_tmp/conditioned_dem.wbt_raw.tif"
+      ],
+      "returncode": 0,
+      "seconds": 0.02
+    },
+    {
+      "tool": "D8Pointer",
+      "flags": [
+        "--dem=/home/claude/new/data/output/example/intermediate/conditioned_dem.tif",
+        "--output=/home/claude/new/data/output/example/intermediate/.wbt_tmp/flow_direction.wbt_raw.tif"
+      ],
+      "returncode": 0,
+      "seconds": 0.01
+    },
+    {
+      "tool": "D8FlowAccumulation",
+      "flags": [
+        "--input=/home/claude/new/data/output/example/intermediate/flow_direction.tif",
+        "--pntr",
+        "--out_type=cells",
+        "--output=/home/claude/new/data/output/example/intermediate/.wbt_tmp/flow_accumulation.wbt_raw.tif"
+      ],
+      "returncode": 0,
+      "seconds": 0.01
+    },
+    {
+      "tool": "ExtractStreams",
+      "flags": [
+        "--flow_accum=/home/claude/new/data/output/example/intermediate/flow_accumulation.tif",
+        "--threshold=299.5",
+        "--zero_background",
+        "--output=/home/claude/new/data/output/example/intermediate/.wbt_tmp/drainage_raw.tif"
+      ],
+      "returncode": 0,
+      "seconds": 0.01
+    },
+    {
+      "tool": "ElevationAboveStream",
+      "flags": [
+        "--dem=/home/claude/new/data/output/example/intermediate/conditioned_dem.tif",
+        "--streams=/home/claude/new/data/output/example/intermediate/drainage_network.tif",
+        "--output=/home/claude/new/data/output/example/intermediate/.wbt_tmp/hand.wbt_raw.tif"
+      ],
+      "returncode": 0,
+      "seconds": 0.02
+    },
+    {
+      "tool": "Subbasins",
+      "flags": [
+        "--d8_pntr=/home/claude/new/data/output/example/intermediate/flow_direction.tif",
+        "--streams=/home/claude/new/data/output/example/intermediate/.wbt_tmp/rem_streams_input.tif",
+        "--output=/home/claude/new/data/output/example/intermediate/.wbt_tmp/basins.wbt_raw.tif"
+      ],
+      "returncode": 0,
+      "seconds": 0.01
+    }
+  ],
+  "stages_reused_from_previous_run": [],
+  "hand": {
+    "threshold": 3.0,
+    "units": "meters",
+    "product": "Preliminary potentially inundatable floodplain map (HAND threshold)"
+  },
+  "rem": {
+    "parameters": {
+      "sampling_interval_pixels": 5,
+      "idw_power": 2.0,
+      "distance": "euclidean, in linear units of the processing CRS",
+      "basins": "WhiteboxTools Subbasins: one exclusive (non-nested) catchment per stream link",
+      "reference_dem": "unconditioned DEM on the processing grid (dem_processing_crs.tif)"
+    },
+    "methods": {
+      "sampling": "block_nearest_centre_per_basin_v1",
+      "interpolation": "idw_all_basin_samples_euclidean_v1",
+      "rem": "dem_minus_idw_surface_v1"
+    },
+    "basins": 47,
+    "samples": 169,
+    "basins_with_samples": 47,
+    "basins_without_samples": 0,
+    "rem_valid_cells": 29229,
+    "rem_negative_fraction": 0.020938109411885456
+  },
+  "performance": {
+    "total_seconds": 1.42,
+    "stages": {
+      "dem_reprojection": {
+        "status": "run",
+        "seconds": 0.07
+      },
+      "conditioning": {
+        "status": "run",
+        "seconds": 0.18
+      },
+      "flow_direction": {
+        "status": "run",
+        "seconds": 0.06
+      },
+      "flow_accumulation": {
+        "status": "run",
+        "seconds": 0.06
+      },
+      "drainage": {
+        "status": "run",
+        "seconds": 0.07
+      },
+      "hand": {
+        "status": "run",
+        "seconds": 0.1
+      },
+      "potential_floodplain": {
+        "status": "run",
+        "seconds": 0.02
+      },
+      "basins": {
+        "status": "run",
+        "seconds": 0.09
+      },
+      "rem_samples": {
+        "status": "run",
+        "seconds": 0.04
+      },
+      "rem_surface": {
+        "status": "run",
+        "seconds": 0.05
+      },
+      "rem": {
+        "status": "run",
+        "seconds": 0.06
+      }
+    }
+  },
+  "products": {
+    "hand": {
+      "hand": "/home/claude/new/data/output/example/intermediate/hand.tif",
+      "potential_floodplain": "/home/claude/new/data/output/example/hand/potential_floodplain.tif"
+    },
+    "rem": {
+      "rem": "/home/claude/new/data/output/example/rem/rem.tif",
+      "rem_drainage_surface": "/home/claude/new/data/output/example/rem/rem_drainage_surface.tif"
+    },
+    "run_files": {
+      "processing_log": "/home/claude/new/data/output/example/processing.log",
+      "processing_area": "/home/claude/new/data/output/example/processing_area.gpkg",
+      "stage_manifest": "/home/claude/new/data/output/example/stage_manifest.json",
+      "config_effective": "/home/claude/new/data/output/example/config_effective.yaml",
+      "processing_summary": "/home/claude/new/data/output/example/processing_summary.json"
+    }
+  },
+  "warnings": [
+    "The DEM was reprojected/resampled ('bilinear') to the processing grid; elevation values change and so may all hydrological results compared with runs in the original CRS.",
+    "171 valid DEM cell(s) (0.58%) have no associated drainage cell (their flow path leaves the extent or ends without reaching drainage); HAND is nodata there and they stay nodata in the final map."
+  ],
+  "limitations": [
+    "The DEM is reprojected and resampled to the processing CRS/grid before any hydrological operation (unless it already is on it); elevation values change and results can differ from runs in the original CRS.",
+    "No validation or accuracy assessment against reference data was performed.",
+    "Results depend on DEM vertical accuracy and artefacts (vegetation/building bias, voids, striping).",
+    "Results are sensitive to the drainage threshold; the derived drainage network controls both indices.",
+    "A processing buffer cannot guarantee correct upstream hydrology if the DEM does not extend sufficiently beyond the area of interest; edge effects may remain near the extent boundary.",
+    "Single-direction D8 routing is used; flow over very flat terrain depends on WhiteboxTools flat handling.",
+    "The potential-floodplain mask is a preliminary topographic approximation of potentially inundatable terrain; it is NOT observed inundation, a hydraulic simulation, or a validated floodplain boundary.",
+    "The HAND threshold is a user-chosen elevation above drainage, not a measured water level or flood return period.",
+    "The REM is a relative elevation product (DEM minus a surface interpolated from the elevations of sampled drainage cells); it is not an observed or hydraulic water surface and is not validated.",
+    "HAND associates each cell with the drainage cell reached by its D8 path; the REM instead uses an euclidean IDW surface per stream-link basin. IDW does not guarantee longitudinal hydrological continuity and does not respect topographic barriers inside a basin.",
+    "The REM depends on the reprojection/resampling and resolution of the DEM, on the basin units produced by WhiteboxTools Subbasins (hence on the conditioned DEM, the D8 pointer, the drainage threshold, the extent and the buffer), on the sampling interval, on the IDW exponent and on the DEM quality.",
+    "The reference elevation is the unconditioned DEM on the processing grid (HAND uses the conditioned DEM). Negative REM values are preserved. Cells that drain to no stream inside the extent have no basin and are NoData in the REM.",
+    "Euclidean distances are computed in the processing CRS; unless it is equidistant, they differ from ground distances."
+  ]
+}

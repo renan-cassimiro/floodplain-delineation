@@ -1,16 +1,15 @@
-# Tested with: Python 3.12, rasterio 1.4.4 (GDAL 3.10.3), geopandas 1.1.4, pyproj 3.7.2, shapely 2.2,
-# numpy 2.5, whitebox 2.3.6 (pip wheel) with the WhiteboxTools v2.0.0 binary.
 name: floodplain-delineation
 channels:
   - conda-forge
 dependencies:
   - python=3.12
-  - numpy=2.*
-  - rasterio=1.4.*
-  - geopandas=1.1.*
-  - pyogrio
-  - shapely=2.*
-  - pyproj=3.7.*
-  - pyyaml=6.*
-  - whitebox=2.3.*
-  - pytest=8.*
+  - numpy
+  - rasterio
+  - geopandas
+  - shapely
+  - pyproj
+  - pyyaml
+  - pytest
+  - pip
+  - pip:
+      - whitebox==2.3.*

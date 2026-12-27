@@ -5,12 +5,12 @@ import pytest
 import rasterio
 
 from conftest import NODATA, RES, X0, Y0, write_dem
-from floodplain_delineation.common import rasters
-from floodplain_delineation.indices import rem
-from floodplain_delineation.common.exceptions import ProcessingError
-from floodplain_delineation.common.logging_utils import WarningCollector
-from floodplain_delineation.common.rasters import grid_of
-from floodplain_delineation.indices.rem import (
+from src.spatial import rasters
+from src.indices import rem
+from src.exceptions import ProcessingError
+from src.execution.logging import WarningCollector
+from src.spatial.rasters import grid_of
+from src.indices.rem import (
     SampleTable, compute_rem, delineate_basins, idw_estimate, interpolate_surface, sample_drainage,
     select_block_samples,
 )

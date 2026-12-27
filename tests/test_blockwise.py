@@ -6,17 +6,17 @@ import rasterio
 from rasterio.transform import from_origin
 from shapely.geometry import Point, box
 
-from conftest import CRS, NODATA, RES, X0, Y0, config_dict, write_dem, write_gpkg
-from floodplain_delineation.common import rasters
-from floodplain_delineation.config import parse_config
-from floodplain_delineation.indices.hand import apply_hand_threshold, build_final_mask, clip_to_pilot
-from floodplain_delineation.common.exceptions import ProcessingError
-from floodplain_delineation.preparation.inputs import prepare_spatial_domain, read_dem_info
-from floodplain_delineation.common.logging_utils import WarningCollector
-from floodplain_delineation.hydrology.conditioning import compare_conditioned
-from floodplain_delineation.preparation.reprojection import reproject_dem
-from floodplain_delineation.common.rasters import normalize_geotiff, row_stripes
-from floodplain_delineation.preparation.spatial import cell_geometry, to_pyproj
+from conftest import CRS, NODATA, RES, X0, Y0, clip_to_pilot, config_dict, write_dem, write_gpkg
+from src.spatial import rasters
+from src.configuration.config import parse_config
+from src.indices.hand import apply_hand_threshold, build_final_mask
+from src.exceptions import ProcessingError
+from src.spatial.inputs import prepare_spatial_domain, read_dem_info
+from src.execution.logging import WarningCollector
+from src.hydrology.conditioning import compare_conditioned
+from src.spatial.reprojection import reproject_dem
+from src.spatial.rasters import normalize_geotiff, row_stripes
+from src.spatial.preprocessing import cell_geometry, to_pyproj
 
 
 @pytest.fixture
@@ -64,7 +64,7 @@ def test_normalize_geotiff_failure_leaves_no_partial_file(tmp_path):
 
 def test_run_raster_delivers_normalized_output_and_removes_raw(tmp_path, monkeypatch):
     from pathlib import Path
-    from floodplain_delineation.hydrology.whitebox import WhiteboxRunner
+    from src.wbt import WhiteboxRunner
 
     monkeypatch.setenv("FAKE_WBT_MODE", "copy")
     src = write_dem(tmp_path / "in.tif", np.arange(30, dtype="float32").reshape(5, 6))
@@ -79,7 +79,7 @@ def test_run_raster_delivers_normalized_output_and_removes_raw(tmp_path, monkeyp
 
 def test_run_raster_with_garbage_output_fails_cleanly(tmp_path, monkeypatch):
     from pathlib import Path
-    from floodplain_delineation.hydrology.whitebox import WhiteboxRunner
+    from src.wbt import WhiteboxRunner
 
     monkeypatch.setenv("FAKE_WBT_MODE", "garbage")
     work = tmp_path / "work"; work.mkdir()

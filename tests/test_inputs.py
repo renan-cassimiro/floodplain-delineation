@@ -7,14 +7,14 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import transform as shp_transform
 
 from conftest import CRS, NODATA, RES, X0, Y0, config_dict, write_dem, write_gpkg
-from floodplain_delineation.config import parse_config
-from floodplain_delineation.common.exceptions import InputError
-from floodplain_delineation.preparation.inputs import (
+from src.configuration.config import parse_config
+from src.exceptions import InputError
+from src.spatial.inputs import (
     prepare_spatial_domain, read_dem_info, read_pilot_geometry, validate_input_files,
 )
-from floodplain_delineation.common.logging_utils import WarningCollector
-from floodplain_delineation.preparation.reprojection import reproject_dem
-from floodplain_delineation.preparation.spatial import cell_geometry, to_pyproj
+from src.execution.logging import WarningCollector
+from src.spatial.reprojection import reproject_dem
+from src.spatial.preprocessing import cell_geometry, to_pyproj
 
 
 def cfg_for(tmp_path, dem, gpkg, **over):

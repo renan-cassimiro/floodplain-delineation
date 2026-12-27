@@ -10,14 +10,13 @@ from rasterio.transform import from_origin
 from rasterio.warp import calculate_default_transform, reproject
 
 from conftest import NODATA, config_dict, write_dem
-from floodplain_delineation.common import rasters
-from floodplain_delineation.preparation import reprojection
-from floodplain_delineation.config import DEFAULT_PROCESSING_CRS, parse_config
-from floodplain_delineation.common.exceptions import ConfigError, InputError
-from floodplain_delineation.preparation.inputs import prepare_spatial_domain, read_dem_info
-from floodplain_delineation.common.logging_utils import WarningCollector
-from floodplain_delineation.preparation.reprojection import reproject_dem
-from floodplain_delineation.preparation.spatial import resolve_processing_crs
+from src.spatial import rasters, reprojection
+from src.configuration.config import DEFAULT_PROCESSING_CRS, parse_config
+from src.exceptions import ConfigError, InputError
+from src.spatial.inputs import prepare_spatial_domain, read_dem_info
+from src.execution.logging import WarningCollector
+from src.spatial.reprojection import reproject_dem
+from src.spatial.preprocessing import resolve_processing_crs
 
 ALBERS = RioCRS.from_string("ESRI:102033")
 
@@ -55,27 +54,6 @@ def test_other_projected_crs_and_units_are_accepted(tmp_path):
 def test_resolution_and_resampling_are_validated(tmp_path, key, value):
     with pytest.raises(ConfigError):
         parse_config(config_dict(tmp_path, tmp_path / "d.tif", tmp_path / "p.gpkg", **{key: value}))
-
-
-@pytest.mark.parametrize("rem, ok", [
-    ({"sampling_interval_pixels": 10, "idw_power": 2.0}, True),
-    ({"sampling_interval_pixels": 10}, True),
-    ({}, False),                                                              # interval is required
-    ({"sampling_interval_pixels": 0}, False),
-    ({"sampling_interval_pixels": 2.5}, False),
-    ({"sampling_interval_pixels": True}, False),
-    ({"sampling_interval_pixels": 5, "idw_power": 0}, False),
-    ({"sampling_interval_pixels": 5, "idw_power": -1}, False),
-    ({"sampling_interval_pixels": 5, "idw_power": float("inf")}, False),
-    ({"sampling_interval_pixels": 5, "enabled": True}, False),                # selection is made by `indices`
-])
-def test_rem_configuration_validation(tmp_path, rem, ok):
-    cfgd = config_dict(tmp_path, tmp_path / "d.tif", tmp_path / "p.gpkg", **{"processing.rem": rem})
-    if ok:
-        assert parse_config(cfgd).processing.rem.idw_power == rem.get("idw_power", 2.0)
-    else:
-        with pytest.raises(ConfigError):
-            parse_config(cfgd)
 
 
 # --------------------------------------------------------------- warp ------------------
@@ -178,7 +156,7 @@ def test_warp_result_is_independent_of_the_memory_budget_and_of_stripe_boundarie
 
 
 def test_warp_settings_are_part_of_the_stage_fingerprint(tmp_path):
-    from floodplain_delineation.preparation.reprojection import warp_settings, warp_stripe_rows
+    from src.spatial.reprojection import warp_settings, warp_stripe_rows
     assert warp_settings()["stripe_rows"] == reprojection.WARP_STRIPE_ROWS
     assert warp_stripe_rows(48316) == 1024 and warp_stripe_rows(10 ** 7) == 64 and warp_stripe_rows(100) == 1024
 
@@ -209,3 +187,36 @@ def test_extent_outside_the_projection_domain_is_reported(tmp_path):
     cfg = parse_config(config_dict(tmp_path, dem, far, **{"processing.crs": "ESRI:102033"}))
     with pytest.raises(InputError, match="does not intersect"):
         prepare_spatial_domain(read_dem_info(dem), cfg, WarningCollector())
+
+
+# ----------------------------------------------------------------------------- invalid (non-finite) values
+@pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+@pytest.mark.parametrize("processing_crs", ["geographic_source_to_albers", "identity"])
+def test_non_finite_values_that_are_not_the_declared_nodata_are_rejected_before_any_warping(tmp_path, bad, processing_crs):
+    if processing_crs == "identity":
+        from conftest import CRS, valley_terrain
+        arr = valley_terrain(); arr[50, 60] = bad
+        dem = write_dem(tmp_path / "d.tif", arr)
+        cfg = parse_config(config_dict(tmp_path, dem, tmp_path / "none.gpkg", **{"inputs.pilot_area": None}))
+    else:
+        dem, arr = geographic_dem(tmp_path)
+        with rasterio.open(dem, "r+") as d:
+            a = d.read(1); a[20, 30] = bad; d.write(a, 1)
+        cfg = parse_config(config_dict(tmp_path, dem, tmp_path / "none.gpkg", **{"inputs.pilot_area": None, "processing.crs": "ESRI:102033"}))
+    w = WarningCollector()
+    info = read_dem_info(dem, w)
+    domain = prepare_spatial_domain(info, cfg, w)
+    with pytest.raises(InputError, match=r"NaN/inf value\(s\) that are not its declared nodata.*first at row \d+, column \d+"):
+        reproject_dem(info, domain, tmp_path / "o.tif", "bilinear", w)
+    assert not (tmp_path / "o.tif").exists()                                   # nothing was written
+
+
+def test_a_declared_nan_nodata_is_still_accepted(tmp_path):
+    from conftest import valley_terrain
+    arr = valley_terrain(); arr[50:54, 60:64] = np.nan
+    dem = write_dem(tmp_path / "d.tif", arr, nodata=float("nan"))
+    cfg = parse_config(config_dict(tmp_path, dem, tmp_path / "none.gpkg", **{"inputs.pilot_area": None}))
+    w = WarningCollector()
+    info = read_dem_info(dem, w)
+    res = reproject_dem(info, prepare_spatial_domain(info, cfg, w), tmp_path / "o.tif", "bilinear", w)
+    assert res["nodata_cells"] >= 16 and res["statistics_before_over_source_window"]["nonfinite_cells"] == 0
